@@ -5,6 +5,7 @@
 #include "packages/integrands/inc/LinearIsotropicStiffnessIntegrand.hpp"
 #include "packages/integrands/inc/ScaledMultiMaterialIntegrand.hpp"
 #include "packages/utilities/inc/IntegrandProcessor.hpp"
+#include "packages/utilities/inc/SYCLIntegrandProcessor.hpp"
 
 // --- Utility Includes ---
 #include "packages/macros/inc/checks.hpp"

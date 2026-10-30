@@ -10,6 +10,7 @@
 #include "packages/integrands/inc/LinearIsotropicStiffnessIntegrand.hpp"
 #include "packages/integrands/inc/ScaledMultiMaterialIntegrand.hpp"
 #include "packages/utilities/inc/IntegrandProcessor.hpp"
+#include "packages/utilities/inc/SYCLIntegrandProcessor.hpp"
 
 #ifdef CIE_ENABLE_SYCL
     // --- Utility Includes ---

@@ -14,7 +14,7 @@
         "penalty-factor": 1,
         "integration": {
             "template": {
-                "order": 11,
+                "order": 7,
                 "type": "gauss-legendre-quadrature"
             },
             "type": "kd-tree-quadrature"
@@ -33,7 +33,7 @@
     "discretization" : {
         "functional" : {
             "type" : "legendre",
-            "order" : 5
+            "order" : 3
         },
         "geometric": {
             "type" : "cartesian-grid-2d",
@@ -47,7 +47,7 @@
             "device": "host",
             "verbosity" : 3,
             "template": {
-                "order": 6,
+                "order": 4,
                 "type": "gauss-legendre-quadrature"
             }
         },
