@@ -292,11 +292,15 @@ void CSRUtility<T,I>::symmetricProduct(
         // Step 1: compute the product's topology.
         CIE_BEGIN_EXCEPTION_TRACING
             std::vector<tsl::robin_set<I>> rows(matrix.rowCount());
+            // Use one mutex per (threadCount * 100) rows when running in parallel,
+            // so that concurrently visited rows rarely contend on the same lock.
+            // Fall back to a single mutex if no thread pool is available.
+            const std::size_t mutexCount = _rMaybeThreads.has_value()
+                ? 1e2 * _rMaybeThreads.value().size()
+                : 1;
             std::vector<std::mutex> mutexes(std::min<std::size_t>(
                 matrix.rowCount(),
-                _rMaybeThreads.has_value()
-                    ? 1
-                    : 1e2 * _rMaybeThreads.value().size()));
+                std::max<std::size_t>(mutexCount, 1ul)));
 
             const auto job = [&] (I iRow, Ref<std::vector<I>> rBuffer) -> void {
                 const I iRowEntryBegin = matrix.rowExtents()[iRow];

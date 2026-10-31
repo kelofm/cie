@@ -431,15 +431,13 @@ void IntegrandProcessor<Dim,TIntegrand,TQD>::execute(
 }
 
 
-template <unsigned Dim, maths::StaticExpression TIntegrand, class TQD>
-requires maths::SliceableExpression<TIntegrand>
+template <unsigned Dim, maths::SliceableExpression TIntegrand, class TQD>
 ParallelIntegrandProcessor<Dim,TIntegrand,TQD>::ParallelIntegrandProcessor(Ref<mp::ThreadPoolBase> rThreads)
     : _pThreads(&rThreads)
 {}
 
 
-template <unsigned Dim, maths::StaticExpression TIntegrand, class TQD>
-requires maths::SliceableExpression<TIntegrand>
+template <unsigned Dim, maths::SliceableExpression TIntegrand, class TQD>
 void ParallelIntegrandProcessor<Dim,TIntegrand,TQD>::execute(
     std::span<typename TIntegrand::Value> output,
     Ref<const typename Base::Properties> rExecutionProperties) {

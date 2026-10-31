@@ -79,8 +79,8 @@ void integrateStiffness(
                                 Integrand,
                                 Scalar>>());
                     } else {
-                        integrandProcessors.emplace_back(std::make_unique<IntegrandProcessor<
-                            Dimension, Integrand, Scalar>>());
+                        integrandProcessors.emplace_back(std::make_unique<ParallelIntegrandProcessor<
+                            Dimension, Integrand, Scalar>>(rThreads));
                     }
                 } else CIE_THROW(Exception, std::format(
                     "unsupported device \"{}\" for integration",
@@ -103,8 +103,8 @@ void integrateStiffness(
                 } else {
                     if (2 <= rConfiguration["verbosity"].as<int>())
                         std::cout << "processing integrands on " << rThreads.size() << " host threads\n";
-                        integrandProcessors.emplace_back(std::make_unique<IntegrandProcessor<
-                            Dimension, Integrand, Scalar>>());
+                        integrandProcessors.emplace_back(std::make_unique<ParallelIntegrandProcessor<
+                            Dimension, Integrand, Scalar>>(rThreads));
                 }
             #endif
         CIE_END_EXCEPTION_TRACING

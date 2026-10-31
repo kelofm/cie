@@ -352,7 +352,7 @@ integrateBoundaryConstraints(
     Ref<DynamicArray<int>> rConstraintColumnIndices,
     Ref<DynamicArray<Scalar>> rConstraintEntries,
     Ref<DynamicArray<Scalar>> rConstraintGaps,
-    [[maybe_unused]] Ref<mp::ThreadPoolBase> rThreads,
+    Ref<mp::ThreadPoolBase> rThreads,
     Ref<const cie::io::JSONObject> rConfiguration) {
         DynamicArray<BoundarySegment> boundarySegments;
 
@@ -445,24 +445,25 @@ integrateBoundaryConstraints(
             };
 
             const std::size_t ansatzSize = rMesh.data().ansatz(0).size();
+
+            // Boundary cell IDs are dense (0 .. N-1) and match the order of the
+            // boundary cell container, so they can be looked up directly
+            // instead of scanning the container for every cell.
+            const auto& rBoundaryCells = boundaryMesh.data().cells();
+            const auto boundaryCellByID = [&rBoundaryCells] (VertexID cellID) -> Ref<const BoundaryCell> {
+                const std::size_t index = static_cast<std::size_t>(VertexID::Value(cellID));
+                CIE_CHECK(
+                    index < rBoundaryCells.size(),
+                    std::format(
+                        "boundary cell ID {} not found",
+                        VertexID::Value(cellID)))
+                return rBoundaryCells[index];
+            };
             const auto lhsIntegralSink = [&] (
                 std::span<const VertexID> cellIDs,
                 std::span<const Scalar> results) {
                     for (std::size_t iCell=0ul; iCell<cellIDs.size(); ++iCell) {
-                        auto itBoundaryCell = std::find_if(
-                            boundaryMesh.data().cells().begin(),
-                            boundaryMesh.data().cells().end(),
-                            [cellID = cellIDs[iCell]] (Ref<const BoundaryCell> rBoundaryCell) {
-                                return rBoundaryCell.id() == cellID;
-                            });
-
-                        CIE_CHECK(
-                            itBoundaryCell != boundaryMesh.data().cells().end(),
-                            std::format(
-                                "boundary cell ID {} not found",
-                                VertexID::Value(cellIDs[iCell])))
-
-                        const VertexID embeddingCellID = itBoundaryCell->getEmbeddingCell().id();
+                        const VertexID embeddingCellID = boundaryCellByID(cellIDs[iCell]).getEmbeddingCell().id();
                         const std::span<const Scalar> contribution(
                             results.data() + iCell * ansatzSize * ansatzSize,
                             ansatzSize * ansatzSize);
@@ -478,20 +479,7 @@ integrateBoundaryConstraints(
                 std::span<const VertexID> cellIDs,
                 std::span<const Scalar> results) {
                     for (std::size_t iCell=0ul; iCell<cellIDs.size(); ++iCell) {
-                        auto itBoundaryCell = std::find_if(
-                            boundaryMesh.data().cells().begin(),
-                            boundaryMesh.data().cells().end(),
-                            [cellID = cellIDs[iCell]] (Ref<const BoundaryCell> rBoundaryCell) {
-                                return rBoundaryCell.id() == cellID;
-                            });
-
-                        CIE_CHECK(
-                            itBoundaryCell != boundaryMesh.data().cells().end(),
-                            std::format(
-                                "boundary cell ID {} not found",
-                                VertexID::Value(cellIDs[iCell])))
-
-                        const VertexID embeddingCellID = itBoundaryCell->getEmbeddingCell().id();
+                        const VertexID embeddingCellID = boundaryCellByID(cellIDs[iCell]).getEmbeddingCell().id();
                         const std::span<const Scalar> contribution(
                             results.data() + iCell * ansatzSize,
                             ansatzSize);
@@ -525,21 +513,38 @@ integrateBoundaryConstraints(
             };
             applyMaxTileSizes(rConfiguration["lhs-integrand"], lhsExecutionProperties);
             applyMaxTileSizes(rConfiguration["rhs-integrand"], rhsExecutionProperties);
-            auto pLHSProcessor = std::make_unique<IntegrandProcessor<1,LHSIntegrand>>();
-            auto pRHSProcessor = std::make_unique<IntegrandProcessor<1,RHSIntegrand>>();
-            const auto& rBoundaryCells = boundaryMesh.data().cells();
-            pLHSProcessor->process(
-                std::span<const BoundaryCell>(rBoundaryCells),
-                quadratureRuleFactory,
-                lhsIntegrandFactory,
-                lhsIntegralSink,
-                lhsExecutionProperties);
-            pRHSProcessor->process(
-                std::span<const BoundaryCell>(rBoundaryCells),
-                quadratureRuleFactory,
-                rhsIntegrandFactory,
-                rhsIntegralSink,
-                rhsExecutionProperties);
+
+            if (rThreads.size() == 1) {
+                auto pLHSProcessor = std::make_unique<IntegrandProcessor<1,LHSIntegrand>>();
+                auto pRHSProcessor = std::make_unique<IntegrandProcessor<1,RHSIntegrand>>();
+                pLHSProcessor->process(
+                    std::span<const BoundaryCell>(rBoundaryCells),
+                    quadratureRuleFactory,
+                    lhsIntegrandFactory,
+                    lhsIntegralSink,
+                    lhsExecutionProperties);
+                pRHSProcessor->process(
+                    std::span<const BoundaryCell>(rBoundaryCells),
+                    quadratureRuleFactory,
+                    rhsIntegrandFactory,
+                    rhsIntegralSink,
+                    rhsExecutionProperties);
+            } else {
+                auto pLHSProcessor = std::make_unique<ParallelIntegrandProcessor<1,LHSIntegrand>>(rThreads);
+                auto pRHSProcessor = std::make_unique<ParallelIntegrandProcessor<1,RHSIntegrand>>(rThreads);
+                pLHSProcessor->process(
+                    std::span<const BoundaryCell>(rBoundaryCells),
+                    quadratureRuleFactory,
+                    lhsIntegrandFactory,
+                    lhsIntegralSink,
+                    lhsExecutionProperties);
+                pRHSProcessor->process(
+                    std::span<const BoundaryCell>(rBoundaryCells),
+                    quadratureRuleFactory,
+                    rhsIntegrandFactory,
+                    rhsIntegralSink,
+                    rhsExecutionProperties);
+            }
 
 //            // Shrink the constraint system.
 //            {

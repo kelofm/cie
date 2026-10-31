@@ -83,9 +83,8 @@ protected:
 
 template <
     unsigned Dim,
-    maths::StaticExpression TIntegrand,
+    maths::SliceableExpression TIntegrand,
     class TQuadraturePointData = void>
-requires maths::SliceableExpression<TIntegrand>
 class ParallelIntegrandProcessor
     : public IntegrandProcessor<Dim,TIntegrand,TQuadraturePointData> {
 public:
