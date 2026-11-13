@@ -1,5 +1,4 @@
-#ifndef CIE_UTILS_CONTIGUOUS_TREE_HPP
-#define CIE_UTILS_CONTIGUOUS_TREE_HPP
+#pragma once
 
 // --- Utility Includes ---
 #include "packages/stl_extension/inc/DynamicArray.hpp"
@@ -44,8 +43,7 @@ namespace cie::utils {
 
 /// @ingroup cieutils
 template <concepts::ContiguousTreeNode TNode, concepts::Integer TIndex, class TParallelTag = tags::Serial>
-class ContiguousTree
-{
+class ContiguousTree {
 private:
     using NodeContainer = DynamicArray<TNode>;
 
@@ -150,4 +148,3 @@ private:
 
 #include "packages/trees/impl/ContiguousTree_impl.hpp"
 
-#endif
