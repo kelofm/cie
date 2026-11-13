@@ -1,5 +1,9 @@
 {
     "C_Cpp.intelliSenseEngine": "disabled",
+    "clangd.arguments": [
+        "--background-index",
+        "--clang-tidy"
+    ],
     "files.associations": {
         "*.xdmf": "html",
         "*.graphml": "html",

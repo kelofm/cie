@@ -8,6 +8,8 @@
 !readme.md
 
 !.clangd
+!.clang-format
+!.clang-tidy
 !.vscode
 
 !executables
