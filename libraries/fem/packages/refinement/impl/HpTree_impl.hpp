@@ -15,41 +15,33 @@
 #include <iterator>
 #include <stack>
 
-
 namespace cie::fem {
 
+template <unsigned Dim, concepts::Integer TIndex>
+HpTree<Dim, TIndex>::Interface::Interface() noexcept
+    : neighbor(invalidIndex) {}
 
 template <unsigned Dim, concepts::Integer TIndex>
-HpTree<Dim,TIndex>::Interface::Interface() noexcept
-    : neighbor(invalidIndex)
-{}
-
-
-template <unsigned Dim, concepts::Integer TIndex>
-HpTree<Dim,TIndex>::HpTree(Size baseCellCount)
-    : _trees(),
-      _interfaces(),
-      _cells(),
-      _nodeToCell(),
-      _liveCells(0)
-{
+HpTree<Dim, TIndex>::HpTree(Size baseCellCount)
+    : _trees()
+    , _interfaces()
+    , _cells()
+    , _nodeToCell()
+    , _liveCells(0) {
     CIE_BEGIN_EXCEPTION_TRACING
 
     _trees.reserve(baseCellCount);
     _interfaces.reserve(baseCellCount * Dim * 2);
     _nodeToCell.reserve(baseCellCount);
 
-    for (Size iBase=0; iBase<baseCellCount; ++iBase)
+    for (Size iBase = 0; iBase < baseCellCount; ++iBase)
         this->addBaseCell();
 
     CIE_END_EXCEPTION_TRACING
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-typename HpTree<Dim,TIndex>::Index
-HpTree<Dim,TIndex>::addBaseCell()
-{
+typename HpTree<Dim, TIndex>::Index HpTree<Dim, TIndex>::addBaseCell() {
     CIE_BEGIN_EXCEPTION_TRACING
 
     CIE_CHECK(_trees.size() < static_cast<Size>(invalidIndex),
@@ -66,7 +58,7 @@ HpTree<Dim,TIndex>::addBaseCell()
 
     const CellIndex root = _cells.size();
     rMapping[0] = root;
-    _cells.emplace_back(CellRef {base, 0});
+    _cells.emplace_back(CellRef{base, 0});
     ++_liveCells;
 
     return base;
@@ -74,17 +66,14 @@ HpTree<Dim,TIndex>::addBaseCell()
     CIE_END_EXCEPTION_TRACING
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-void
-HpTree<Dim,TIndex>::renumber()
-{
+void HpTree<Dim, TIndex>::renumber() {
     CIE_BEGIN_EXCEPTION_TRACING
 
     _cells.clear();
     _liveCells = 0;
 
-    for (Index iBase=0; iBase<static_cast<Index>(_trees.size()); ++iBase) {
+    for (Index iBase = 0; iBase < static_cast<Index>(_trees.size()); ++iBase) {
         const Tree& rTree = _trees[iBase];
         auto& rMapping = _nodeToCell[iBase];
 
@@ -92,13 +81,14 @@ HpTree<Dim,TIndex>::renumber()
         std::fill(rMapping.begin(), rMapping.end(), invalidCellIndex);
 
         Index node = 0;
-        for (auto itNode=rTree.begin(); itNode!=rTree.end(); ++itNode, ++node) {
+        for (auto itNode = rTree.begin(); itNode != rTree.end();
+             ++itNode, ++node) {
             if (itNode->isNull())
                 continue;
 
             const CellIndex cell = _cells.size();
             rMapping[node] = cell;
-            _cells.emplace_back(CellRef {iBase, node});
+            _cells.emplace_back(CellRef{iBase, node});
             ++_liveCells;
         }
     }
@@ -106,71 +96,48 @@ HpTree<Dim,TIndex>::renumber()
     CIE_END_EXCEPTION_TRACING
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-Size
-HpTree<Dim,TIndex>::baseCellCount() const noexcept
-{
+Size HpTree<Dim, TIndex>::baseCellCount() const noexcept {
     return _trees.size();
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-Size
-HpTree<Dim,TIndex>::cellCount() const noexcept
-{
+Size HpTree<Dim, TIndex>::cellCount() const noexcept {
     return _liveCells;
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-Size
-HpTree<Dim,TIndex>::leafCount() const
-{
+Size HpTree<Dim, TIndex>::leafCount() const {
     Size count = 0;
 
-    this->forEachLeaf([&count](CellIndex) noexcept {++count;});
+    this->forEachLeaf([&count](CellIndex) noexcept { ++count; });
 
     return count;
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-Bool
-HpTree<Dim,TIndex>::isValid(CellIndex cell) const noexcept
-{
+Bool HpTree<Dim, TIndex>::isValid(CellIndex cell) const noexcept {
     return cell < _cells.size() && _cells[cell].isValid();
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-typename HpTree<Dim,TIndex>::CellIndex
-HpTree<Dim,TIndex>::rootCell(Index base) const
-{
+typename HpTree<Dim, TIndex>::CellIndex
+HpTree<Dim, TIndex>::rootCell(Index base) const {
     return this->getCellIndex(base, 0);
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-Bool
-HpTree<Dim,TIndex>::isLeaf(CellIndex cell) const
-{
+Bool HpTree<Dim, TIndex>::isLeaf(CellIndex cell) const {
     return this->getNode(cell).isLeaf();
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-unsigned
-HpTree<Dim,TIndex>::getLevel(CellIndex cell) const
-{
+unsigned HpTree<Dim, TIndex>::getLevel(CellIndex cell) const {
     return this->getNode(cell).getLevel();
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-Size
-HpTree<Dim,TIndex>::getTrace(CellIndex cell) const
-{
+Size HpTree<Dim, TIndex>::getTrace(CellIndex cell) const {
     CIE_BEGIN_EXCEPTION_TRACING
 
     const CellRef ref = this->getCellRef(cell);
@@ -188,7 +155,8 @@ HpTree<Dim,TIndex>::getTrace(CellIndex cell) const
                   "Encountered an invalid parent while computing a trace")
 
         const Node& rParent = *(rTree.begin() + iParent);
-        const Size localIndex = static_cast<Size>(node - rParent.getChildBegin());
+        const Size localIndex =
+            static_cast<Size>(node - rParent.getChildBegin());
 
         CIE_CHECK(localIndex < ChildrenPerNode,
                   "Invalid child block while computing a trace")
@@ -201,18 +169,17 @@ HpTree<Dim,TIndex>::getTrace(CellIndex cell) const
         --level;
     }
 
-    CIE_DEBUG_CHECK(level == 0, "Inconsistent node level while computing a trace")
+    CIE_DEBUG_CHECK(level == 0,
+                    "Inconsistent node level while computing a trace")
 
     return trace;
 
     CIE_END_EXCEPTION_TRACING
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-typename HpTree<Dim,TIndex>::Box
-HpTree<Dim,TIndex>::getReferenceBox(CellIndex cell) const
-{
+typename HpTree<Dim, TIndex>::Box
+HpTree<Dim, TIndex>::getReferenceBox(CellIndex cell) const {
     CIE_BEGIN_EXCEPTION_TRACING
 
     const unsigned level = this->getLevel(cell);
@@ -221,8 +188,10 @@ HpTree<Dim,TIndex>::getReferenceBox(CellIndex cell) const
     const double length = 1.0 / static_cast<double>(extent);
 
     Box box;
-    for (unsigned iAxis=0; iAxis<Dim; ++iAxis) {
-        box.base()[iAxis] = static_cast<double>(HpTree::getAxisCoordinate(trace, level, iAxis)) * length;
+    for (unsigned iAxis = 0; iAxis < Dim; ++iAxis) {
+        box.base()[iAxis] = static_cast<double>(HpTree::getAxisCoordinate(
+                                trace, level, iAxis)) *
+                            length;
         box.lengths()[iAxis] = length;
     }
 
@@ -231,25 +200,21 @@ HpTree<Dim,TIndex>::getReferenceBox(CellIndex cell) const
     CIE_END_EXCEPTION_TRACING
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-typename HpTree<Dim,TIndex>::Point
-HpTree<Dim,TIndex>::getCenter(CellIndex cell) const
-{
+typename HpTree<Dim, TIndex>::Point
+HpTree<Dim, TIndex>::getCenter(CellIndex cell) const {
     const Box box = this->getReferenceBox(cell);
 
     Point center;
-    for (unsigned iAxis=0; iAxis<Dim; ++iAxis)
+    for (unsigned iAxis = 0; iAxis < Dim; ++iAxis)
         center[iAxis] = box.base()[iAxis] + 0.5 * box.lengths()[iAxis];
 
     return center;
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-typename HpTree<Dim,TIndex>::CellIndex
-HpTree<Dim,TIndex>::split(CellIndex cell)
-{
+typename HpTree<Dim, TIndex>::CellIndex
+HpTree<Dim, TIndex>::split(CellIndex cell) {
     CIE_BEGIN_EXCEPTION_TRACING
 
     const CellRef ref = this->getCellRef(cell);
@@ -260,13 +225,15 @@ HpTree<Dim,TIndex>::split(CellIndex cell)
 
         CIE_CHECK(!rNode.isNull(), "Attempt to split a null node")
         CIE_CHECK(rNode.isLeaf(), "Attempt to split a non-leaf node")
-        CIE_CHECK(rNode.getLevel() + 1 <= maxLevels, "Maximum refinement level exceeded")
+        CIE_CHECK(rNode.getLevel() + 1 <= maxLevels,
+                  "Maximum refinement level exceeded")
     } // scope rNode
 
-    const unsigned childLevel = this->getNodeByIndex(ref.base, ref.node).getLevel() + 1;
+    const unsigned childLevel =
+        this->getNodeByIndex(ref.base, ref.node).getLevel() + 1;
 
-    std::array<Node,ChildrenPerNode> children;
-    for (Size iChild=0; iChild<ChildrenPerNode; ++iChild)
+    std::array<Node, ChildrenPerNode> children;
+    for (Size iChild = 0; iChild < ChildrenPerNode; ++iChild)
         children[iChild] = Node(ref.node, childLevel);
 
     const Index childBegin = rTree.insert(children.begin());
@@ -284,9 +251,10 @@ HpTree<Dim,TIndex>::split(CellIndex cell)
     }
 
     const CellIndex firstChild = _cells.size();
-    for (Size iChild=0; iChild<ChildrenPerNode; ++iChild) {
+    for (Size iChild = 0; iChild < ChildrenPerNode; ++iChild) {
         const CellIndex iCell = _cells.size();
-        _cells.emplace_back(CellRef {ref.base, static_cast<Index>(childBegin + iChild)});
+        _cells.emplace_back(
+            CellRef{ref.base, static_cast<Index>(childBegin + iChild)});
         rMapping[childBegin + iChild] = iCell;
     }
 
@@ -297,11 +265,8 @@ HpTree<Dim,TIndex>::split(CellIndex cell)
     CIE_END_EXCEPTION_TRACING
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-void
-HpTree<Dim,TIndex>::derefine(CellIndex cell)
-{
+void HpTree<Dim, TIndex>::derefine(CellIndex cell) {
     CIE_BEGIN_EXCEPTION_TRACING
 
     const CellRef ref = this->getCellRef(cell);
@@ -315,7 +280,7 @@ HpTree<Dim,TIndex>::derefine(CellIndex cell)
 
     { // Invalidate the dense indices of all descendants before erasing them.
         std::stack<Index> stack;
-        for (Size iChild=0; iChild<ChildrenPerNode; ++iChild)
+        for (Size iChild = 0; iChild < ChildrenPerNode; ++iChild)
             stack.push(static_cast<Index>(childBegin + iChild));
 
         while (!stack.empty()) {
@@ -332,14 +297,14 @@ HpTree<Dim,TIndex>::derefine(CellIndex cell)
 
             if (iCell != invalidCellIndex) {
                 CIE_OUT_OF_RANGE_CHECK(iCell < _cells.size())
-                _cells[iCell] = CellRef {};
+                _cells[iCell] = CellRef{};
                 rMapping[iNode] = invalidCellIndex;
                 --_liveCells;
             }
 
             if (!rCurrent.isLeaf()) {
                 const Index grandChildBegin = rCurrent.getChildBegin();
-                for (Size iChild=0; iChild<ChildrenPerNode; ++iChild)
+                for (Size iChild = 0; iChild < ChildrenPerNode; ++iChild)
                     stack.push(static_cast<Index>(grandChildBegin + iChild));
             }
         }
@@ -351,13 +316,10 @@ HpTree<Dim,TIndex>::derefine(CellIndex cell)
     CIE_END_EXCEPTION_TRACING
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-void
-HpTree<Dim,TIndex>::setBaseInterface(Index base,
-                                     BoundaryID boundary,
-                                     const Interface& rInterface)
-{
+void HpTree<Dim, TIndex>::setBaseInterface(Index base,
+                                           BoundaryID boundary,
+                                           const Interface& rInterface) {
     CIE_BEGIN_EXCEPTION_TRACING
 
     CIE_OUT_OF_RANGE_CHECK(base < _trees.size())
@@ -371,21 +333,17 @@ HpTree<Dim,TIndex>::setBaseInterface(Index base,
     CIE_END_EXCEPTION_TRACING
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-const typename HpTree<Dim,TIndex>::Interface&
-HpTree<Dim,TIndex>::getBaseInterface(Index base, BoundaryID boundary) const
-{
+const typename HpTree<Dim, TIndex>::Interface&
+HpTree<Dim, TIndex>::getBaseInterface(Index base, BoundaryID boundary) const {
     CIE_OUT_OF_RANGE_CHECK(base < _trees.size())
     CIE_OUT_OF_RANGE_CHECK(boundary.getDimension() < Dim)
     return _interfaces[HpTree::interfaceIndex(base, boundary)];
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-typename HpTree<Dim,TIndex>::CellIndex
-HpTree<Dim,TIndex>::getNeighbor(CellIndex cell, BoundaryID boundary) const
-{
+typename HpTree<Dim, TIndex>::CellIndex
+HpTree<Dim, TIndex>::getNeighbor(CellIndex cell, BoundaryID boundary) const {
     CIE_BEGIN_EXCEPTION_TRACING
 
     CIE_OUT_OF_RANGE_CHECK(boundary.getDimension() < Dim)
@@ -422,11 +380,10 @@ HpTree<Dim,TIndex>::getNeighbor(CellIndex cell, BoundaryID boundary) const
     CIE_END_EXCEPTION_TRACING
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-typename HpTree<Dim,TIndex>::NeighborType
-HpTree<Dim,TIndex>::getNeighborType(CellIndex cell, BoundaryID boundary) const
-{
+typename HpTree<Dim, TIndex>::NeighborType
+HpTree<Dim, TIndex>::getNeighborType(CellIndex cell,
+                                     BoundaryID boundary) const {
     CIE_BEGIN_EXCEPTION_TRACING
 
     const CellIndex neighbor = this->getNeighbor(cell, boundary);
@@ -442,63 +399,54 @@ HpTree<Dim,TIndex>::getNeighborType(CellIndex cell, BoundaryID boundary) const
     CIE_END_EXCEPTION_TRACING
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
 template <class TFunctor>
-void
-HpTree<Dim,TIndex>::forEachCell(TFunctor&& rFunctor) const
-{
+void HpTree<Dim, TIndex>::forEachCell(TFunctor&& rFunctor) const {
     const Size entryCount = _cells.size();
 
-    for (CellIndex cell=0; cell<entryCount; ++cell) {
+    for (CellIndex cell = 0; cell < entryCount; ++cell) {
         if (_cells[cell].isValid())
             rFunctor(cell);
     }
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
 template <class TFunctor>
-void
-HpTree<Dim,TIndex>::forEachLeaf(TFunctor&& rFunctor) const
-{
+void HpTree<Dim, TIndex>::forEachLeaf(TFunctor&& rFunctor) const {
     const Size entryCount = _cells.size();
 
-    for (CellIndex cell=0; cell<entryCount; ++cell) {
+    for (CellIndex cell = 0; cell < entryCount; ++cell) {
         if (_cells[cell].isValid() && this->getNode(cell).isLeaf())
             rFunctor(cell);
     }
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-Size
-HpTree<Dim,TIndex>::getAxisCoordinate(Size trace, unsigned level, unsigned axis) noexcept
-{
+Size HpTree<Dim, TIndex>::getAxisCoordinate(Size trace,
+                                            unsigned level,
+                                            unsigned axis) noexcept {
     Size coordinate = 0;
 
-    for (unsigned iLevel=1; iLevel<=level; ++iLevel)
-        coordinate |= ((trace >> ((iLevel - 1) * Dim + axis)) & Size(1)) << (level - iLevel);
+    for (unsigned iLevel = 1; iLevel <= level; ++iLevel)
+        coordinate |= ((trace >> ((iLevel - 1) * Dim + axis)) & Size(1))
+                      << (level - iLevel);
 
     return coordinate;
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-Size
-HpTree<Dim,TIndex>::replaceAxisCoordinate(Size trace,
-                                          unsigned level,
-                                          unsigned axis,
-                                          Size coordinate) noexcept
-{
+Size HpTree<Dim, TIndex>::replaceAxisCoordinate(Size trace,
+                                                unsigned level,
+                                                unsigned axis,
+                                                Size coordinate) noexcept {
     Size axisMask = 0;
 
-    for (unsigned iLevel=1; iLevel<=level; ++iLevel)
+    for (unsigned iLevel = 1; iLevel <= level; ++iLevel)
         axisMask |= Size(1) << ((iLevel - 1) * Dim + axis);
 
     Size result = trace & ~axisMask;
 
-    for (unsigned iLevel=1; iLevel<=level; ++iLevel) {
+    for (unsigned iLevel = 1; iLevel <= level; ++iLevel) {
         if ((coordinate >> (level - iLevel)) & Size(1))
             result |= Size(1) << ((iLevel - 1) * Dim + axis);
     }
@@ -506,80 +454,65 @@ HpTree<Dim,TIndex>::replaceAxisCoordinate(Size trace,
     return result;
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-Size
-HpTree<Dim,TIndex>::interfaceIndex(Index base, BoundaryID boundary) noexcept
-{
-    return (static_cast<Size>(base) * Dim + boundary.getDimension()) * 2
-        + static_cast<Size>(boundary.getDirection());
+Size HpTree<Dim, TIndex>::interfaceIndex(Index base,
+                                         BoundaryID boundary) noexcept {
+    return (static_cast<Size>(base) * Dim + boundary.getDimension()) * 2 +
+           static_cast<Size>(boundary.getDirection());
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-const typename HpTree<Dim,TIndex>::Tree&
-HpTree<Dim,TIndex>::getTree(Index base) const
-{
+const typename HpTree<Dim, TIndex>::Tree&
+HpTree<Dim, TIndex>::getTree(Index base) const {
     CIE_OUT_OF_RANGE_CHECK(base < _trees.size())
     return _trees[base];
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-typename HpTree<Dim,TIndex>::Tree&
-HpTree<Dim,TIndex>::getTree(Index base)
-{
+typename HpTree<Dim, TIndex>::Tree& HpTree<Dim, TIndex>::getTree(Index base) {
     CIE_OUT_OF_RANGE_CHECK(base < _trees.size())
     return _trees[base];
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-const typename HpTree<Dim,TIndex>::Node&
-HpTree<Dim,TIndex>::getNodeByIndex(Index base, Index node) const
-{
+const typename HpTree<Dim, TIndex>::Node&
+HpTree<Dim, TIndex>::getNodeByIndex(Index base, Index node) const {
     CIE_OUT_OF_RANGE_CHECK(base < _trees.size())
 
     const Tree& rTree = _trees[base];
-    CIE_OUT_OF_RANGE_CHECK(node < static_cast<Index>(std::distance(rTree.begin(), rTree.end())))
+    CIE_OUT_OF_RANGE_CHECK(
+        node < static_cast<Index>(std::distance(rTree.begin(), rTree.end())))
     return *(rTree.begin() + node);
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-typename HpTree<Dim,TIndex>::Node&
-HpTree<Dim,TIndex>::getNodeByIndex(Index base, Index node)
-{
+typename HpTree<Dim, TIndex>::Node&
+HpTree<Dim, TIndex>::getNodeByIndex(Index base, Index node) {
     CIE_OUT_OF_RANGE_CHECK(base < _trees.size())
 
     Tree& rTree = _trees[base];
-    CIE_OUT_OF_RANGE_CHECK(node < static_cast<Index>(std::distance(rTree.begin(), rTree.end())))
+    CIE_OUT_OF_RANGE_CHECK(
+        node < static_cast<Index>(std::distance(rTree.begin(), rTree.end())))
     return *(rTree.begin() + node);
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-const typename HpTree<Dim,TIndex>::Node&
-HpTree<Dim,TIndex>::getNode(CellIndex cell) const
-{
+const typename HpTree<Dim, TIndex>::Node&
+HpTree<Dim, TIndex>::getNode(CellIndex cell) const {
     const CellRef ref = this->getCellRef(cell);
     return this->getNodeByIndex(ref.base, ref.node);
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-typename HpTree<Dim,TIndex>::Node&
-HpTree<Dim,TIndex>::getNode(CellIndex cell)
-{
+typename HpTree<Dim, TIndex>::Node&
+HpTree<Dim, TIndex>::getNode(CellIndex cell) {
     const CellRef ref = this->getCellRef(cell);
     return this->getNodeByIndex(ref.base, ref.node);
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-typename HpTree<Dim,TIndex>::CellRef
-HpTree<Dim,TIndex>::getCellRef(CellIndex cell) const
-{
+typename HpTree<Dim, TIndex>::CellRef
+HpTree<Dim, TIndex>::getCellRef(CellIndex cell) const {
     CIE_OUT_OF_RANGE_CHECK(cell < _cells.size())
 
     const CellRef ref = _cells[cell];
@@ -587,11 +520,9 @@ HpTree<Dim,TIndex>::getCellRef(CellIndex cell) const
     return ref;
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-typename HpTree<Dim,TIndex>::CellIndex
-HpTree<Dim,TIndex>::getCellIndex(Index base, Index node) const
-{
+typename HpTree<Dim, TIndex>::CellIndex
+HpTree<Dim, TIndex>::getCellIndex(Index base, Index node) const {
     CIE_OUT_OF_RANGE_CHECK(base < _nodeToCell.size())
 
     const auto& rMapping = _nodeToCell[base];
@@ -604,22 +535,21 @@ HpTree<Dim,TIndex>::getCellIndex(Index base, Index node) const
     return cell;
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-typename HpTree<Dim,TIndex>::Index
-HpTree<Dim,TIndex>::descend(Index base,
-                            Index node,
-                            unsigned nodeLevel,
-                            unsigned targetLevel,
-                            Size trace) const
-{
+typename HpTree<Dim, TIndex>::Index
+HpTree<Dim, TIndex>::descend(Index base,
+                             Index node,
+                             unsigned nodeLevel,
+                             unsigned targetLevel,
+                             Size trace) const {
     while (nodeLevel < targetLevel) {
         const Node& rNode = this->getNodeByIndex(base, node);
 
         if (rNode.isLeaf())
             break;
 
-        const Size localIndex = (trace >> (nodeLevel * Dim)) & (ChildrenPerNode - 1);
+        const Size localIndex =
+            (trace >> (nodeLevel * Dim)) & (ChildrenPerNode - 1);
         node = rNode.getChildBegin() + static_cast<Index>(localIndex);
         ++nodeLevel;
     }
@@ -627,44 +557,37 @@ HpTree<Dim,TIndex>::descend(Index base,
     return node;
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-typename HpTree<Dim,TIndex>::CellIndex
-HpTree<Dim,TIndex>::crossBaseNeighbor(
-    CellIndex cell,
-    BoundaryID boundary,
-    Size trace,
-    unsigned level) const {
-        const CellRef ref = this->getCellRef(cell);
-        const Interface& rInterface = this->getBaseInterface(ref.base, boundary);
+typename HpTree<Dim, TIndex>::CellIndex HpTree<Dim, TIndex>::crossBaseNeighbor(
+    CellIndex cell, BoundaryID boundary, Size trace, unsigned level) const {
+    const CellRef ref = this->getCellRef(cell);
+    const Interface& rInterface = this->getBaseInterface(ref.base, boundary);
 
-        if (rInterface.neighbor == invalidIndex)
-            return invalidCellIndex;
+    if (rInterface.neighbor == invalidIndex)
+        return invalidCellIndex;
 
-        const Index iNeighbor = this->descend(
-            rInterface.neighbor,
-            0,
-            0,
-            level,
-            HpTree::mapTrace(trace, level, boundary));
+    const Index iNeighbor =
+        this->descend(rInterface.neighbor,
+                      0,
+                      0,
+                      level,
+                      HpTree::mapTrace(trace, level, boundary));
 
-        return this->getCellIndex(rInterface.neighbor, iNeighbor);
+    return this->getCellIndex(rInterface.neighbor, iNeighbor);
 }
 
-
 template <unsigned Dim, concepts::Integer TIndex>
-Size
-HpTree<Dim,TIndex>::mapTrace(Size trace, unsigned level, BoundaryID boundary) {
+Size HpTree<Dim, TIndex>::mapTrace(Size trace,
+                                   unsigned level,
+                                   BoundaryID boundary) {
     const Size extent = Size(1) << level;
-    return HpTree::replaceAxisCoordinate(
-        trace,
-        level,
-        boundary.getDimension(),
-        boundary.getDirection() ? 0 : extent - 1);
+    return HpTree::replaceAxisCoordinate(trace,
+                                         level,
+                                         boundary.getDimension(),
+                                         boundary.getDirection() ? 0
+                                                                 : extent - 1);
 }
-
 
 } // namespace cie::fem
-
 
 #endif

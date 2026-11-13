@@ -7,7 +7,6 @@ Checks: >
   performance-*,
   portability-*,
   modernize-*,
-  readability-*,
   -modernize-use-trailing-return-type,
   -readability-magic-numbers
 

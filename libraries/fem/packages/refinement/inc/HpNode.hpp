@@ -9,9 +9,7 @@
 #include <cstdint>
 #include <limits>
 
-
 namespace cie::fem {
-
 
 /// @brief Node of an isotropic hp-refinement tree.
 /// @details Siblings are stored contiguously by @ref utils::ContiguousTree,
@@ -20,18 +18,18 @@ namespace cie::fem {
 ///          All hp-specific data (masks, dofs, ...) is kept outside the tree.
 /// @tparam Dim number of spatial dimensions.
 /// @tparam TIndex integer type used to address nodes within a single base cell.
-template <unsigned Dim, concepts::Integer TIndex = std::uint32_t>
-class HpNode {
-public:
+template <unsigned Dim, concepts::Integer TIndex = std::uint32_t> class HpNode {
+    public:
     using Index = TIndex;
 
     static constexpr inline const unsigned dimension = Dim;
 
     static constexpr inline const Size ChildrenPerNode = Size(1) << dimension;
 
-    static constexpr inline const Index invalidIndex = std::numeric_limits<Index>::max();
+    static constexpr inline const Index invalidIndex =
+        std::numeric_limits<Index>::max();
 
-public:
+    public:
     /// @brief Construct a null node.
     HpNode() noexcept;
 
@@ -59,10 +57,10 @@ public:
 
     void setLevel(unsigned level) noexcept;
 
-private:
+    private:
     static constexpr inline const std::uint8_t nullFlag = 0x1u;
 
-private:
+    private:
     Index _parent;
 
     Index _childBegin;
@@ -72,8 +70,6 @@ private:
     std::uint8_t _flags;
 }; // class HpNode
 
-
 } // namespace cie::fem
-
 
 #include "packages/refinement/impl/HpNode_impl.hpp"

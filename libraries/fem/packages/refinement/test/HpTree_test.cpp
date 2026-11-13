@@ -7,18 +7,14 @@
 // --- STL Includes ---
 #include <cstdint>
 
-
 namespace cie::fem {
 
-
 CIE_TEST_CASE("HpTree", "[refinement]") {
-    using Tree = HpTree<2,std::uint32_t>;
+    using Tree = HpTree<2, std::uint32_t>;
     using Cell = Tree::CellIndex;
     using Interface = Tree::Interface;
 
-    CIE_TEST_SECTION("Initial state")
-    {
-
+    CIE_TEST_SECTION("Initial state") {
         CIE_TEST_CASE_INIT("HpTree - Initial state")
         Tree tree(1);
 
@@ -39,8 +35,7 @@ CIE_TEST_CASE("HpTree", "[refinement]") {
         CIE_TEST_CHECK(box.lengths()[1] == Approx(1.0));
     }
 
-    CIE_TEST_SECTION("First split")
-    {
+    CIE_TEST_SECTION("First split") {
         CIE_TEST_CASE_INIT("HpTree - First split")
         Tree tree(1);
 
@@ -52,7 +47,7 @@ CIE_TEST_CASE("HpTree", "[refinement]") {
         CIE_TEST_CHECK(tree.cellCount() == 5);
         CIE_TEST_CHECK(tree.leafCount() == 4);
 
-        for (std::uint32_t iChildLocal=0; iChildLocal<4; ++iChildLocal) {
+        for (std::uint32_t iChildLocal = 0; iChildLocal < 4; ++iChildLocal) {
             const Cell child = iChild + iChildLocal;
             CIE_TEST_CHECK(tree.isLeaf(child));
             CIE_TEST_CHECK(tree.getLevel(child) == 1);
@@ -60,14 +55,14 @@ CIE_TEST_CASE("HpTree", "[refinement]") {
 
             const auto box = tree.getReferenceBox(child);
             CIE_TEST_CHECK(box.base()[0] == Approx(0.5 * (iChildLocal & 1u)));
-            CIE_TEST_CHECK(box.base()[1] == Approx(0.5 * ((iChildLocal >> 1u) & 1u)));
+            CIE_TEST_CHECK(box.base()[1] ==
+                           Approx(0.5 * ((iChildLocal >> 1u) & 1u)));
             CIE_TEST_CHECK(box.lengths()[0] == Approx(0.5));
             CIE_TEST_CHECK(box.lengths()[1] == Approx(0.5));
         }
     }
 
-    CIE_TEST_SECTION("Second level")
-    {
+    CIE_TEST_SECTION("Second level") {
         CIE_TEST_CASE_INIT("HpTree - Second level")
         Tree tree(1);
 
@@ -98,10 +93,9 @@ CIE_TEST_CASE("HpTree", "[refinement]") {
         CIE_TEST_CHECK(center[1] == Approx(0.375));
     }
 
-    CIE_TEST_SECTION("Three dimensions")
-    {
+    CIE_TEST_SECTION("Three dimensions") {
         CIE_TEST_CASE_INIT("HpTree - 3D")
-        using Tree3 = HpTree<3,std::uint32_t>;
+        using Tree3 = HpTree<3, std::uint32_t>;
         using Cell3 = Tree3::CellIndex;
 
         Tree3 tree(1);
@@ -129,8 +123,7 @@ CIE_TEST_CASE("HpTree", "[refinement]") {
         CIE_TEST_CHECK(back == iChild + 1);
     }
 
-    CIE_TEST_SECTION("Neighbors within a base cell")
-    {
+    CIE_TEST_SECTION("Neighbors within a base cell") {
         CIE_TEST_CASE_INIT("HpTree - Neighbors within a base cell")
         Tree tree(1);
 
@@ -138,23 +131,26 @@ CIE_TEST_CASE("HpTree", "[refinement]") {
         const Cell iChild = tree.split(root);
         const Cell iGrandChild = tree.split(iChild);
 
-        { // leaf at level 1
+        {                                  // leaf at level 1
             const Cell child = iChild + 1; // x = 1, y = 0
 
             const Cell right = tree.getNeighbor(child, BoundaryID(0, true));
             CIE_TEST_CHECK(!tree.isValid(right));
-            CIE_TEST_CHECK(tree.getNeighborType(child, BoundaryID(0, true)) == Tree::NeighborType::External);
+            CIE_TEST_CHECK(tree.getNeighborType(child, BoundaryID(0, true)) ==
+                           Tree::NeighborType::External);
 
             const Cell top = tree.getNeighbor(child, BoundaryID(1, true));
             CIE_TEST_CHECK(top == iChild + 3);
-            CIE_TEST_CHECK(tree.getNeighborType(child, BoundaryID(1, true)) == Tree::NeighborType::SameLevel);
+            CIE_TEST_CHECK(tree.getNeighborType(child, BoundaryID(1, true)) ==
+                           Tree::NeighborType::SameLevel);
 
             const Cell left = tree.getNeighbor(child, BoundaryID(0, false));
             CIE_TEST_CHECK(left == iChild);
-            CIE_TEST_CHECK(tree.getNeighborType(child, BoundaryID(0, false)) == Tree::NeighborType::SameLevel);
+            CIE_TEST_CHECK(tree.getNeighborType(child, BoundaryID(0, false)) ==
+                           Tree::NeighborType::SameLevel);
         }
 
-        { // internal cell at level 1
+        {                              // internal cell at level 1
             const Cell child = iChild; // x = 0, y = 0, refined
 
             const Cell right = tree.getNeighbor(child, BoundaryID(0, true));
@@ -163,38 +159,47 @@ CIE_TEST_CASE("HpTree", "[refinement]") {
             CIE_TEST_CHECK(tree.isLeaf(right));
         }
 
-        { // leaf at level 2
+        {                                        // leaf at level 2
             const Cell grandChild = iGrandChild; // x = 0, y = 0
 
-            const Cell right = tree.getNeighbor(grandChild, BoundaryID(0, true));
+            const Cell right =
+                tree.getNeighbor(grandChild, BoundaryID(0, true));
             CIE_TEST_CHECK(right == iGrandChild + 1);
             CIE_TEST_CHECK(tree.getLevel(right) == 2);
-            CIE_TEST_CHECK(tree.getNeighborType(grandChild, BoundaryID(0, true)) == Tree::NeighborType::SameLevel);
+            CIE_TEST_CHECK(
+                tree.getNeighborType(grandChild, BoundaryID(0, true)) ==
+                Tree::NeighborType::SameLevel);
 
             const Cell top = tree.getNeighbor(grandChild, BoundaryID(1, true));
             CIE_TEST_CHECK(top == iGrandChild + 2);
             CIE_TEST_CHECK(tree.getLevel(top) == 2);
-            CIE_TEST_CHECK(tree.getNeighborType(grandChild, BoundaryID(1, true)) == Tree::NeighborType::SameLevel);
+            CIE_TEST_CHECK(
+                tree.getNeighborType(grandChild, BoundaryID(1, true)) ==
+                Tree::NeighborType::SameLevel);
         }
 
         { // leaf at level 2 next to the unrefined level-1 sibling
             const Cell grandChild = iGrandChild + 3; // x = 1, y = 1
 
-            const Cell right = tree.getNeighbor(grandChild, BoundaryID(0, true));
+            const Cell right =
+                tree.getNeighbor(grandChild, BoundaryID(0, true));
             CIE_TEST_CHECK(right == iChild + 1);
             CIE_TEST_CHECK(tree.getLevel(right) == 1);
             CIE_TEST_CHECK(tree.isLeaf(right));
-            CIE_TEST_CHECK(tree.getNeighborType(grandChild, BoundaryID(0, true)) == Tree::NeighborType::Coarser);
+            CIE_TEST_CHECK(
+                tree.getNeighborType(grandChild, BoundaryID(0, true)) ==
+                Tree::NeighborType::Coarser);
 
             const Cell top = tree.getNeighbor(grandChild, BoundaryID(1, true));
             CIE_TEST_CHECK(top == iChild + 2);
             CIE_TEST_CHECK(tree.getLevel(top) == 1);
-            CIE_TEST_CHECK(tree.getNeighborType(grandChild, BoundaryID(1, true)) == Tree::NeighborType::Coarser);
+            CIE_TEST_CHECK(
+                tree.getNeighborType(grandChild, BoundaryID(1, true)) ==
+                Tree::NeighborType::Coarser);
         }
     }
 
-    CIE_TEST_SECTION("Cross-base neighbors")
-    {
+    CIE_TEST_SECTION("Cross-base neighbors") {
         CIE_TEST_CASE_INIT("HpTree - Cross-base neighbors")
         Tree tree(2);
 
@@ -208,13 +213,14 @@ CIE_TEST_CASE("HpTree", "[refinement]") {
 
         const Cell iChild = tree.split(tree.rootCell(0));
 
-        { // neighbor base cell is coarser
+        {                                  // neighbor base cell is coarser
             const Cell child = iChild + 1; // x = 1, y = 0
             const Cell neighbor = tree.getNeighbor(child, BoundaryID(0, true));
 
             CIE_TEST_CHECK(tree.isValid(neighbor));
             CIE_TEST_CHECK(tree.getLevel(neighbor) == 0);
-            CIE_TEST_CHECK(tree.getNeighborType(child, BoundaryID(0, true)) == Tree::NeighborType::Coarser);
+            CIE_TEST_CHECK(tree.getNeighborType(child, BoundaryID(0, true)) ==
+                           Tree::NeighborType::Coarser);
         }
 
         { // neighbor base cell has the same level
@@ -226,11 +232,14 @@ CIE_TEST_CASE("HpTree", "[refinement]") {
             CIE_TEST_CHECK(tree.isValid(neighbor));
             CIE_TEST_CHECK(tree.getLevel(neighbor) == 1);
             CIE_TEST_CHECK(tree.getTrace(neighbor) == 0);
-            CIE_TEST_CHECK(tree.getNeighborType(child, BoundaryID(0, true)) == Tree::NeighborType::SameLevel);
+            CIE_TEST_CHECK(tree.getNeighborType(child, BoundaryID(0, true)) ==
+                           Tree::NeighborType::SameLevel);
 
             { // mirrored direction
-                const Cell leftChild = iChild1; // x = 0, y = 0 in the right base cell
-                const Cell leftNeighbor = tree.getNeighbor(leftChild, BoundaryID(0, false));
+                const Cell leftChild =
+                    iChild1; // x = 0, y = 0 in the right base cell
+                const Cell leftNeighbor =
+                    tree.getNeighbor(leftChild, BoundaryID(0, false));
 
                 CIE_TEST_CHECK(tree.isValid(leftNeighbor));
                 CIE_TEST_CHECK(tree.getLevel(leftNeighbor) == 1);
@@ -239,14 +248,16 @@ CIE_TEST_CASE("HpTree", "[refinement]") {
         }
 
         { // external boundary
-            const Cell neighbor = tree.getNeighbor(tree.rootCell(0), BoundaryID(0, false));
+            const Cell neighbor =
+                tree.getNeighbor(tree.rootCell(0), BoundaryID(0, false));
             CIE_TEST_CHECK(!tree.isValid(neighbor));
-            CIE_TEST_CHECK(tree.getNeighborType(tree.rootCell(0), BoundaryID(0, false)) == Tree::NeighborType::External);
+            CIE_TEST_CHECK(
+                tree.getNeighborType(tree.rootCell(0), BoundaryID(0, false)) ==
+                Tree::NeighborType::External);
         }
     }
 
-    CIE_TEST_SECTION("Derefinement and renumbering")
-    {
+    CIE_TEST_SECTION("Derefinement and renumbering") {
         CIE_TEST_CASE_INIT("HpTree - Derefinement and renumbering")
         Tree tree(1);
 
@@ -279,6 +290,5 @@ CIE_TEST_CASE("HpTree", "[refinement]") {
         CIE_TEST_CHECK(left == iNewChild);
     }
 }
-
 
 } // namespace cie::fem

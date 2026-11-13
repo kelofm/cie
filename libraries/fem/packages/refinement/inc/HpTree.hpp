@@ -19,9 +19,7 @@
 // --- STL Includes ---
 #include <limits>
 
-
 namespace cie::fem {
-
 
 /// @brief Forest of isotropic hp-refinement trees.
 /// @details Every base cell owns one @ref utils::ContiguousTree rooted at its
@@ -43,17 +41,16 @@ namespace cie::fem {
 ///
 /// @tparam Dim number of spatial dimensions.
 /// @tparam TIndex integer type used to address nodes within a single base cell.
-template <unsigned Dim, concepts::Integer TIndex = std::uint32_t>
-class HpTree {
-public:
+template <unsigned Dim, concepts::Integer TIndex = std::uint32_t> class HpTree {
+    public:
     using Index = TIndex;
 
-    using Node = HpNode<Dim,Index>;
+    using Node = HpNode<Dim, Index>;
 
-    using Tree = utils::ContiguousTree<Node,Index>;
+    using Tree = utils::ContiguousTree<Node, Index>;
 
     /// @brief Axis-aligned box in a base cell's reference space \f$[0,1]^d\f$.
-    using Box = geo::stack::Box<Dim,double>;
+    using Box = geo::stack::Box<Dim, double>;
 
     using Point = typename Box::Point;
 
@@ -63,12 +60,14 @@ public:
 
     static constexpr inline const Index invalidIndex = Node::invalidIndex;
 
-    static constexpr inline const CellIndex invalidCellIndex = std::numeric_limits<CellIndex>::max();
+    static constexpr inline const CellIndex invalidCellIndex =
+        std::numeric_limits<CellIndex>::max();
 
     static constexpr inline const Size ChildrenPerNode = Node::ChildrenPerNode;
 
     /// @brief Maximum refinement level that can be encoded in a trace.
-    static constexpr inline const unsigned maxLevels = (bitSize<Size> - 1) / Dim;
+    static constexpr inline const unsigned maxLevels =
+        (bitSize<Size> - 1) / Dim;
 
     /// @brief Describes one side of a base cell's interface.
     struct Interface {
@@ -85,18 +84,19 @@ public:
         Coarser
     }; // enum class NeighborType
 
-private:
+    private:
     /// @brief Maps a dense cell index back to its tree node.
     struct CellRef {
         Index base = invalidIndex;
 
         Index node = invalidIndex;
 
-        [[nodiscard]] bool isValid() const noexcept
-        {return base != invalidIndex && node != invalidIndex;}
+        [[nodiscard]] bool isValid() const noexcept {
+            return base != invalidIndex && node != invalidIndex;
+        }
     }; // struct CellRef
 
-public:
+    public:
     HpTree() noexcept = default;
 
     /// @brief Construct a forest with @p baseCellCount independent roots.
@@ -159,11 +159,14 @@ public:
     /// @details The neighbor is assumed to have the same axis orientation as
     ///          the current base cell; the shared face is mapped by mirroring
     ///          the coordinate normal to it.
-    void setBaseInterface(Index base, BoundaryID boundary, const Interface& rInterface);
+    void setBaseInterface(Index base,
+                          BoundaryID boundary,
+                          const Interface& rInterface);
 
     /// @param boundary face of the base cell, identified by its coordinate axis
     ///        and direction.
-    [[nodiscard]] const Interface& getBaseInterface(Index base, BoundaryID boundary) const;
+    [[nodiscard]] const Interface& getBaseInterface(Index base,
+                                                    BoundaryID boundary) const;
 
     /// @brief The cell sharing the given face with @p cell.
     /// @details The result is either a same-level cell (possibly a non-leaf)
@@ -171,38 +174,36 @@ public:
     /// @return @ref invalidCellIndex on external boundaries.
     /// @param boundary face of @p cell, identified by its coordinate axis and
     ///        direction.
-    [[nodiscard]] CellIndex getNeighbor(CellIndex cell, BoundaryID boundary) const;
+    [[nodiscard]] CellIndex getNeighbor(CellIndex cell,
+                                        BoundaryID boundary) const;
 
     /// @brief Classify the cell returned by @ref getNeighbor.
-    [[nodiscard]] NeighborType getNeighborType(CellIndex cell, BoundaryID boundary) const;
+    [[nodiscard]] NeighborType getNeighborType(CellIndex cell,
+                                               BoundaryID boundary) const;
 
     /// @brief Invoke @p rFunctor on every live cell.
     /// @details The functor is called as `f(CellIndex)`. The number of cells is
     ///          snapshotted before the loop, so cells added by splitting during
     ///          the callback are not visited in the same pass.
-    template <class TFunctor>
-    void forEachCell(TFunctor&& rFunctor) const;
+    template <class TFunctor> void forEachCell(TFunctor&& rFunctor) const;
 
     /// @brief Invoke @p rFunctor on every leaf.
     /// @details The functor is called as `f(CellIndex)`.
-    template <class TFunctor>
-    void forEachLeaf(TFunctor&& rFunctor) const;
+    template <class TFunctor> void forEachLeaf(TFunctor&& rFunctor) const;
 
     /// @brief Extract the coordinate along @p axis from a trace.
-    [[nodiscard]] static Size getAxisCoordinate(
-        Size trace,
-        unsigned level,
-        unsigned axis) noexcept;
+    [[nodiscard]] static Size
+    getAxisCoordinate(Size trace, unsigned level, unsigned axis) noexcept;
 
     /// @brief Replace the coordinate along @p axis in a trace.
-    [[nodiscard]] static Size replaceAxisCoordinate(
-        Size trace,
-        unsigned level,
-        unsigned axis,
-        Size coordinate) noexcept;
+    [[nodiscard]] static Size replaceAxisCoordinate(Size trace,
+                                                    unsigned level,
+                                                    unsigned axis,
+                                                    Size coordinate) noexcept;
 
-private:
-    [[nodiscard]] static Size interfaceIndex(Index base, BoundaryID boundary) noexcept;
+    private:
+    [[nodiscard]] static Size interfaceIndex(Index base,
+                                             BoundaryID boundary) noexcept;
 
     [[nodiscard]] const Tree& getTree(Index base) const;
 
@@ -224,23 +225,22 @@ private:
     /// @brief Walk down from @p node along @p trace as far as possible.
     /// @details Stops early and returns the leaf at the end of the traversable
     ///          path if the subtree is not refined down to @p targetLevel.
-    [[nodiscard]] Index descend(
-        Index base,
-        Index node,
-        unsigned nodeLevel,
-        unsigned targetLevel,
-        Size trace) const;
+    [[nodiscard]] Index descend(Index base,
+                                Index node,
+                                unsigned nodeLevel,
+                                unsigned targetLevel,
+                                Size trace) const;
 
-    [[nodiscard]] CellIndex crossBaseNeighbor(
-        CellIndex cell,
-        BoundaryID boundary,
-        Size trace,
-        unsigned level) const;
+    [[nodiscard]] CellIndex crossBaseNeighbor(CellIndex cell,
+                                              BoundaryID boundary,
+                                              Size trace,
+                                              unsigned level) const;
 
     /// @brief Map a trace at @p level across a base cell face.
-    [[nodiscard]] static Size mapTrace(Size trace, unsigned level, BoundaryID boundary);
+    [[nodiscard]] static Size
+    mapTrace(Size trace, unsigned level, BoundaryID boundary);
 
-private:
+    private:
     DynamicArray<Tree> _trees;
 
     DynamicArray<Interface> _interfaces;
@@ -254,11 +254,8 @@ private:
     Size _liveCells = 0;
 }; // class HpTree
 
-
 } // namespace cie::fem
 
-
 #include "packages/refinement/impl/HpTree_impl.hpp"
-
 
 #endif
