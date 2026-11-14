@@ -158,35 +158,15 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
         domainMap,
         rConfiguration["discretization"]);
 
-    // Find ansatz functions that coincide on opposite boundaries.
-    // In adjacent cells, these ansatz functions will have to map
-    // to the same DoF in the assembled system.
-    const auto ansatzMap = makeAnsatzMap(
-        mesh.data().ansatz(0ul),
-        /*integrationOrder=*/polynomialOrder + 1,
-        utils::Comparison<Scalar>(
-            /*absoluteTolerance =*/ 1e-10,
-            /*relativeTolerance =*/ 1e-10));
-
-    // Build a factory detects the topology of the mesh and issues indices to DoFs.
+    // Assign DoFs from the refinement tree. DoFs are connected across
+    // same-level interfaces; no graph traversal or ansatz matching is involved.
     Assembler assembler;
 
     {
-        auto logBlock = utils::LoggerSingleton::get().newBlock("parse mesh topology");
-        assembler.addGraph<Cell>(
-            mesh,
-            [&mesh] (VertexID id) -> Ref<const Cell> {
-                const auto& rCells = mesh.data().cells();
-                return *std::lower_bound(
-                    rCells.begin(),
-                    rCells.end(),
-                    id,
-                    [] (Ref<const Cell> rCell, VertexID id) {
-                        return rCell.id() < id;});
-            },
-            ansatzMap,
-            mesh.data().ansatz(0ul).size());
-    } // parse mesh topology
+        auto logBlock = utils::LoggerSingleton::get().newBlock("assign degrees of freedom");
+        assembler.addTree(mesh.data().space());
+        std::cout << "assigned " << assembler.dofCount() << " DoFs\n";
+    } // assign degrees of freedom
 
     // Construct a bounding volume hierarchy over the cells to accelerate
     // point membership tests. Running on accelerator devices also requires

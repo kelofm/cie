@@ -201,7 +201,11 @@ void generateMesh(
             domainMap,
             rConfiguration);
 
-        // Insert cells into the adjacency graph
+        // Insert the base cells into a refinement-tree forest.
+        using Tree = HpTree<Dimension>;
+
+        Tree tree;
+
         std::vector<Cell> cells;
         cells.reserve(std::accumulate(
             meshResolution.begin(),
@@ -209,7 +213,15 @@ void generateMesh(
             1ul,
             std::multiplies<std::size_t>()));
 
-        Size iBoundary = 0ul;
+        const Size gridCellCount = std::accumulate(
+            meshResolution.begin(),
+            meshResolution.end(),
+            1ul,
+            std::multiplies<Size>());
+        std::vector<typename Tree::Index> baseOfGridCell(
+            gridCellCount,
+            Tree::invalidIndex);
+
         std::array<Scalar,Dimension> edgeLengths;
         std::transform(
             meshLengths.begin(),
@@ -220,30 +232,21 @@ void generateMesh(
 
         const bool discardDefaultCells = rConfiguration["geometric"]["discard-default-cells"].as<bool>();
 
+        const auto gridIndex = [&meshResolution] (Size iRow, Size iColumn) -> Size {
+            return iRow * meshResolution[0] + iColumn;
+        };
+
         for (Size iCellRow : std::ranges::views::iota(0ul, meshResolution[1])) {
             for (Size iCellColumn : std::ranges::views::iota(0ul, meshResolution[0])) {
+                // The tree defines the cell's local axes; physical space is
+                // always mapped with increasing coordinates.
                 StaticArray<StaticArray<Scalar,Dimension>,2> transformed;
-                OrientedAxes<Dimension> axes;
-
-                // Define the cell's orientation in topological and physical space.
-                if (iCellColumn % 2) {
-                    axes[0] = "-x";
-                    transformed[0][0] = meshBase[0] + (iCellColumn + 1.0) * edgeLengths[0];
-                    transformed[1][0] = meshBase[0] + iCellColumn * edgeLengths[0];
-                } else {
-                    axes[0] = "+x";
-                    transformed[0][0] = meshBase[0] + iCellColumn * edgeLengths[0];
-                    transformed[1][0] = meshBase[0] + (iCellColumn + 1.0) * edgeLengths[0];
-                }
-
-                if (iCellRow % 2) {
-                    axes[1] = "-y";
-                    transformed[0][1] = meshBase[1] + (iCellRow + 1.0) * edgeLengths[1];
-                    transformed[1][1] = meshBase[1] + iCellRow * edgeLengths[1];
-                } else {
-                    axes[1] = "+y";
-                    transformed[0][1] = meshBase[1] + iCellRow * edgeLengths[1];
-                    transformed[1][1] = meshBase[1] + (iCellRow + 1.0) * edgeLengths[1];
+                for (unsigned iDimension=0u; iDimension<Dimension; ++iDimension) {
+                    const Scalar coordinate = iDimension == 0
+                        ? static_cast<Scalar>(iCellColumn)
+                        : static_cast<Scalar>(iCellRow);
+                    transformed[0][iDimension] = meshBase[iDimension] + coordinate * edgeLengths[iDimension];
+                    transformed[1][iDimension] = transformed[0][iDimension] + edgeLengths[iDimension];
                 }
 
                 SpatialTransform transform(transformed.begin(), transformed.end());
@@ -282,54 +285,55 @@ void generateMesh(
                 }
 
                 if (discardDefaultCells && isInDefaultDomain) continue;
-                //(void)isInDefaultDomain;
 
-                // Insert the cell into the adjacency graph (mesh) as a vertex
-                const std::size_t iCell = iCellRow * meshResolution[0] + iCellColumn;
-                rMesh.insert(Mesh::Vertex(
-                    VertexID(iCell),
-                    {} /*edges of the adjacency graph are added automatically during edge insertion*/));
+                const typename Tree::Index iBase = tree.addBaseCell();
+                baseOfGridCell[gridIndex(iCellRow, iCellColumn)] = iBase;
+
                 cells.emplace_back(
-                    VertexID(iCell),
+                    VertexID(tree.rootCell(iBase)),
                     0ul,
                     1.0,
-                    axes,
+                    OrientedAxes<Dimension>(),
                     std::move(transform));
+            } // for iCellColumn
+        } // for iCellRow
 
-                // Insert the current cell's connections to other cells already in the mesh.
-                // The rule here is that cells with lower manhattan distance from the origin
-                // are sources, while those with a higher norm are targets.
-                if (iCellRow) {
-                    const std::size_t iSourceCell = iCell - meshResolution[0];
-                    const std::size_t iTargetCell = iCell;
+        // Connect adjacent base cells across the tree's base interfaces.
+        for (Size iCellRow : std::ranges::views::iota(0ul, meshResolution[1])) {
+            for (Size iCellColumn : std::ranges::views::iota(0ul, meshResolution[0])) {
+                const typename Tree::Index iBase = baseOfGridCell[gridIndex(iCellRow, iCellColumn)];
+                if (iBase == Tree::invalidIndex) continue;
 
-                    if (rMesh.findVertex(iSourceCell).has_value()) {
-                        BoundaryID sharedBoundary = iCellRow % 2 ? BoundaryID("+y") : BoundaryID("-y");
-                        rMesh.insert(Mesh::Edge(
-                            EdgeID(iBoundary++),
-                            {iSourceCell, iTargetCell},
-                            {sharedBoundary}));
-                    }
-                } // if iCellRow
-
-                if (iCellColumn) {
-                    const std::size_t iSourceCell = iCell - 1ul;
-                    const std::size_t iTargetCell = iCell;
-
-                    if (rMesh.findVertex(iSourceCell).has_value()) {
-                        BoundaryID sharedBoundary = iCellColumn % 2 ? BoundaryID("+x") : BoundaryID("-x");
-                        rMesh.insert(Mesh::Edge(
-                            EdgeID(iBoundary++),
-                            {iSourceCell, iTargetCell},
-                            {sharedBoundary}
-                        ));
+                if (iCellColumn + 1ul < meshResolution[0]) {
+                    const typename Tree::Index iRight = baseOfGridCell[gridIndex(iCellRow, iCellColumn + 1ul)];
+                    if (iRight != Tree::invalidIndex) {
+                        Tree::Interface forward, backward;
+                        forward.neighbor = iRight;
+                        backward.neighbor = iBase;
+                        tree.setBaseInterface(iBase, BoundaryID(0, true), forward);
+                        tree.setBaseInterface(iRight, BoundaryID(0, false), backward);
                     }
                 } // if iCellColumn
-            } // for iCellColumn in range(nodesPerDirection -1)
-        } // for iCellRow in range(nodesPerDirection - 1)
+
+                if (iCellRow + 1ul < meshResolution[1]) {
+                    const typename Tree::Index iTop = baseOfGridCell[gridIndex(iCellRow + 1ul, iCellColumn)];
+                    if (iTop != Tree::invalidIndex) {
+                        Tree::Interface forward, backward;
+                        forward.neighbor = iTop;
+                        backward.neighbor = iBase;
+                        tree.setBaseInterface(iBase, BoundaryID(1, true), forward);
+                        tree.setBaseInterface(iTop, BoundaryID(1, false), backward);
+                    }
+                } // if iCellRow
+            } // for iCellColumn
+        } // for iCellRow
+
+        rMesh.data().buildSpace(
+            std::move(tree),
+            static_cast<unsigned>(polynomialOrder));
 
         rMesh.data().setCells(std::move(cells));
-        std::cout << "generated " << rMesh.vertices().size() << " cells\n";
+        std::cout << "generated " << rMesh.data().cells().size() << " cells\n";
 }
 
 

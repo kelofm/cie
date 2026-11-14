@@ -130,6 +130,12 @@ template <unsigned Dim, concepts::Integer TIndex = std::uint32_t> class HpTree {
 
     [[nodiscard]] Bool isLeaf(CellIndex cell) const;
 
+    /// @brief The parent of @p cell, or @ref invalidCellIndex for roots.
+    [[nodiscard]] CellIndex getParent(CellIndex cell) const;
+
+    /// @brief The base cell @p cell belongs to.
+    [[nodiscard]] Index getBaseCell(CellIndex cell) const;
+
     [[nodiscard]] unsigned getLevel(CellIndex cell) const;
 
     /// @brief Encode the path from the base cell root to @p cell.

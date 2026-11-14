@@ -7,6 +7,7 @@
 
 // --- STL Includes ---
 #include <numeric> // inclusive_scan
+#include <limits>
 
 
 namespace cie::fem {
@@ -24,6 +25,20 @@ Assembler::Assembler(std::size_t dofBegin) noexcept
 
 std::size_t Assembler::dofCount() const noexcept {
     return _dofCounter;
+}
+
+
+void Assembler::addCell(VertexID cellID, std::span<const std::size_t> dofs) {
+    CIE_BEGIN_EXCEPTION_TRACING
+        auto& rDofs = _dofMap.emplace(cellID, DoFMap::mapped_type {}).first.value();
+        rDofs.clear();
+        rDofs.reserve(dofs.size());
+        for (const std::size_t iDof : dofs) {
+            if (iDof == std::numeric_limits<std::size_t>::max()) continue;
+            rDofs.emplace_back(iDof);
+            _dofCounter = std::max(_dofCounter, iDof + 1);
+        } // for iDof
+    CIE_END_EXCEPTION_TRACING
 }
 
 

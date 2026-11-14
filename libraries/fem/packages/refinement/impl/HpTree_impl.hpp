@@ -132,6 +132,29 @@ Bool HpTree<Dim, TIndex>::isLeaf(CellIndex cell) const {
 }
 
 template <unsigned Dim, concepts::Integer TIndex>
+typename HpTree<Dim, TIndex>::CellIndex
+HpTree<Dim, TIndex>::getParent(CellIndex cell) const {
+    CIE_BEGIN_EXCEPTION_TRACING
+
+    const CellRef ref = this->getCellRef(cell);
+    const Index iParent =
+        this->getNodeByIndex(ref.base, ref.node).getParentIndex();
+
+    if (iParent == invalidIndex)
+        return invalidCellIndex;
+
+    return this->getCellIndex(ref.base, iParent);
+
+    CIE_END_EXCEPTION_TRACING
+}
+
+template <unsigned Dim, concepts::Integer TIndex>
+typename HpTree<Dim, TIndex>::Index
+HpTree<Dim, TIndex>::getBaseCell(CellIndex cell) const {
+    return this->getCellRef(cell).base;
+}
+
+template <unsigned Dim, concepts::Integer TIndex>
 unsigned HpTree<Dim, TIndex>::getLevel(CellIndex cell) const {
     return this->getNode(cell).getLevel();
 }

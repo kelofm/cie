@@ -71,6 +71,24 @@ public:
 
     std::size_t dofCount() const noexcept;
 
+    /// @brief Register a cell's local-to-global DoF map.
+    /// @details Entries equal to `std::numeric_limits<std::size_t>::max()` are
+    ///          treated as inactive and are not stored.
+    void addCell(VertexID cellID, std::span<const std::size_t> dofs);
+
+    /// @brief Assign DoFs from a refinement-tree discretization.
+    /// @details Every leaf is registered as one cell; its ID is the tree's
+    ///          dense cell index and its local DoF map is taken from the
+    ///          discretization's location matrix. No graph or ansatz matching
+    ///          is involved.
+    template <class TDiscretization>
+    requires requires (Ref<const TDiscretization> rDiscretization,
+                       typename TDiscretization::CellIndex cell) {
+        rDiscretization.tree();
+        rDiscretization.getLocationMap(cell);
+    }
+    void addTree(Ref<const TDiscretization> rDiscretization);
+
     template <concepts::Integer T>
     void reorder(std::span<const T> map);
 
