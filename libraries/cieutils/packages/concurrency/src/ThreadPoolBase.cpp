@@ -151,7 +151,11 @@ void ThreadPoolBase::jobScheduler()
                 ++_numberOfActiveThreads;
                 _masterCondition.notify_all();
             } else {
-                CIE_THROW(Exception, "Thread has no job, no barrier, and is not terminated")
+                // No job and no barrier yet. This can happen when a worker finishes the
+                // last queued job just before the master announces the barrier. Wait for
+                // the next event instead of treating it as an invalid state.
+                _idleCondition.wait(lock,
+                                    [this]{ return !_jobs.empty() || _terminate || _barrier; });
             }
         } // job queue empty
     }

@@ -7,6 +7,7 @@
 // --- STL Includes ---
 #include <memory>
 #include <type_traits>
+#include <optional>
 
 
 namespace cie::linalg {
@@ -20,6 +21,8 @@ private:
 public:
     using typename Base::Status;
 
+    using typename Base::Target;
+
     ConjugateGradients()
     requires std::is_default_constructible_v<TSpace>;
 
@@ -28,6 +31,14 @@ public:
         std::shared_ptr<TSpace> pSpace,
         std::shared_ptr<LinearOperator<TSpace>> pPreconditioner = nullptr,
         Status configuration = {},
+        Verbosity verbosity = Verbosity::Warnings);
+
+    ConjugateGradients(
+        std::shared_ptr<LinearOperator<TSpace>> pLhs,
+        std::shared_ptr<TSpace> pSpace,
+        std::shared_ptr<LinearOperator<TSpace>> pPreconditioner,
+        Target target,
+        std::optional<std::size_t> iterationLimit,
         Verbosity verbosity = Verbosity::Warnings);
 
     /// @copydoc LinearOperator::product
@@ -46,4 +57,4 @@ protected:
 }; // class ConjugateGradients
 
 
-} // namespace cie::fem
+} // namespace cie::linalg

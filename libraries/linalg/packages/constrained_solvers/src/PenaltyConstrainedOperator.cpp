@@ -1,5 +1,6 @@
 // --- Linalg Includes ---
 #include "packages/constrained_solvers/inc/PenaltyConstrainedOperator.hpp"
+#include "packages/solvers/inc/EisenstatWalker.hpp"
 #include "packages/io/inc/StatusStream.hpp"
 #include "packages/utilities/inc/CSRUtility.hpp"
 #include "packages/solvers/inc/CSROperator.hpp"
@@ -9,6 +10,7 @@
 
 // --- STL Includes ---
 #include <cmath>
+#include <optional>
 
 
 namespace cie::linalg {
@@ -33,7 +35,11 @@ struct PenaltyConstrainedOperator<T,I>::Impl {
 
     T penaltyFactor;
 
-    std::shared_ptr<ConstrainedStatusStream<T>> pLogger;
+    std::size_t maxIterations;
+
+    ConvergenceTarget<T> constraintTarget;
+
+    std::optional<EisenstatWalker<T>> forcingTerm;
 
     Verbosity verbosity;
 }; // struct PenaltyConstrainedOperator::Impl
@@ -66,6 +72,35 @@ PenaltyConstrainedOperator<T,I>::PenaltyConstrainedOperator(
                     // Parse configuration.
                     _pImpl->penaltyFactor = rConfiguration["penalty-factor"].as<double>();
                     _pImpl->verbosity = (Verbosity)rConfiguration["verbosity"].as<int>();
+                    _pImpl->maxIterations = static_cast<std::size_t>(rConfiguration["max-iterations"].as<double>());
+
+                    ConvergenceTarget<T> constraintTarget {
+                        .absoluteResidual = static_cast<T>(rConfiguration["absolute-residual"].as<double>()),
+                        .relativeResidual = static_cast<T>(rConfiguration["relative-residual"].as<double>())};
+                    if (rConfiguration.hasKey("reference-residual") && !rConfiguration["reference-residual"].is<std::nullptr_t>())
+                        constraintTarget.referenceResidual = static_cast<T>(rConfiguration["reference-residual"].as<double>());
+                    _pImpl->constraintTarget = constraintTarget;
+
+                    // Parse optional forcing term configuration.
+                    if (rConfiguration.hasKey("forcing-term") && !rConfiguration["forcing-term"].is<std::nullptr_t>()) {
+                        const auto forcingConfiguration = rConfiguration["forcing-term"];
+                        EisenstatWalkerConfiguration<T> walkerConfiguration;
+                        if (forcingConfiguration.hasKey("initial"))
+                            walkerConfiguration.initial = static_cast<T>(forcingConfiguration["initial"].as<double>());
+                        if (forcingConfiguration.hasKey("alpha"))
+                            walkerConfiguration.alpha = static_cast<T>(forcingConfiguration["alpha"].as<double>());
+                        if (forcingConfiguration.hasKey("gamma"))
+                            walkerConfiguration.gamma = static_cast<T>(forcingConfiguration["gamma"].as<double>());
+                        if (forcingConfiguration.hasKey("minimum"))
+                            walkerConfiguration.minimum = static_cast<T>(forcingConfiguration["minimum"].as<double>());
+                        if (forcingConfiguration.hasKey("maximum"))
+                            walkerConfiguration.maximum = static_cast<T>(forcingConfiguration["maximum"].as<double>());
+                        if (forcingConfiguration.hasKey("reference-scale"))
+                            walkerConfiguration.referenceScale = static_cast<T>(forcingConfiguration["reference-scale"].as<double>());
+                        if (forcingConfiguration.hasKey("safeguard"))
+                            walkerConfiguration.safeguard = forcingConfiguration["safeguard"].as<bool>();
+                        _pImpl->forcingTerm.emplace(walkerConfiguration);
+                    }
                 CIE_END_EXCEPTION_TRACING
                 CIE_BEGIN_EXCEPTION_TRACING
                     // Compute constrained LHS.
@@ -113,16 +148,14 @@ PenaltyConstrainedOperator<T,I>::PenaltyConstrainedOperator(
                     _pImpl->pConstraintGradientOperator = std::make_shared<CSROperator<I,T,T>>(constraintGradients);
 
                     // Set logger stream.
-                    _pImpl->pLogger = std::make_shared<ConstrainedStatusStream<T>>(
-                        typename StatusStream<T>::Status {
-                            .iterationCount = rConfiguration["max-iterations"].as<std::size_t>(),
-                            .absoluteResidual = rConfiguration["absolute-residual"].as<double>(),
-                            .relativeResidual = rConfiguration["relative-residual"].as<double>()},
-                        _pImpl->pLinearOperator->streamLogger()->linearSystemConfiguration(),
+                    auto pLogger = std::make_shared<ConstrainedStatusStream<T>>(
+                        _pImpl->constraintTarget,
+                        _pImpl->pLinearOperator->streamLogger()->linearSystemTarget(),
                         _pImpl->pLinearOperator->streamLogger()->stream(),
                         _pImpl->pLinearOperator->streamLogger()->scalarComparison());
-                    this->setLogger(_pImpl->pLogger);
-                    _pImpl->pLinearOperator->setLogger(_pImpl->pLogger);
+                    this->setConstrainedLogger(pLogger);
+                    this->setTarget(_pImpl->constraintTarget);
+                    _pImpl->pLinearOperator->setLogger(pLogger);
                 CIE_END_EXCEPTION_TRACING
 }
 
@@ -134,6 +167,8 @@ void PenaltyConstrainedOperator<T,I>::product(
     typename ScalarSpace::Value outScale,
     typename ScalarSpace::VectorView out) {
         CIE_BEGIN_EXCEPTION_TRACING
+            auto pLogger = this->constrainedLogger();
+            CIE_CHECK_POINTER(pLogger)
             this->scalarSpace()->scale(out, inScale);
 
             // Allocate buffers.
@@ -149,7 +184,7 @@ void PenaltyConstrainedOperator<T,I>::product(
                 constraintResidual,
                 this->constraintGaps());
             _pImpl->pConstraintGradientOperator->product(1, solution, 1, constraintResidual);
-            const T initialConstraintResidualNorm = std::sqrt(this->scalarSpace()->innerProduct(
+            T constraintResidualNorm = std::sqrt(this->scalarSpace()->innerProduct(
                 constraintResidual,
                 constraintResidual));
 
@@ -162,35 +197,61 @@ void PenaltyConstrainedOperator<T,I>::product(
                 this->constraintGaps(),
                 -_pImpl->penaltyFactor);
 
+            // Natural scale of the inner linear system. The forcing term controls how
+            // much the inner residual has to be reduced relative to this scale.
+            T innerReference = std::sqrt(this->scalarSpace()->innerProduct(
+                constrainedRHS,
+                constrainedRHS));
+
             // Check for early exit possibilities.
-            const typename StatusStream<T>::Status configuration = _pImpl->pLogger->constraintConfiguration();
+            const ConvergenceTarget<T> target = this->target();
+            const T reference = target.referenceResidual.value_or(constraintResidualNorm);
             typename StatusStream<T>::Status status {
                 .iterationCount = {},
-                .absoluteResidual = initialConstraintResidualNorm,
-                .relativeResidual = T(1)};
+                .absoluteResidual = constraintResidualNorm,
+                .relativeResidual = relativeResidual(constraintResidualNorm, reference)};
 
-            _pImpl->pLogger->submitConstraintStatus(status);
-            if (_pImpl->pLogger->lessEqual(
+            pLogger->submitConstraintStatus(status);
+            if (targetSatisfied(
                     status.absoluteResidual,
-                    configuration.absoluteResidual,
-                    _pImpl->pLogger->scalarComparison())) {
-                        _pImpl->pLogger->report(
+                    status.relativeResidual,
+                    target,
+                    pLogger->scalarComparison())) {
+                        status.termination = TerminationReason::TargetReached;
+                        pLogger->submitConstraintStatus(status);
+                        pLogger->report(
                             StatusReportType::Termination,
                             _pImpl->verbosity);
                         return;
             } else {
-                _pImpl->pLogger->report(
+                pLogger->report(
                     StatusReportType::Iteration,
                     _pImpl->verbosity);
             }
-            CIE_CHECK(initialConstraintResidualNorm, "")
+            CIE_CHECK(constraintResidualNorm, "")
 
             auto lagrangeMultipliers = this->scalarSpace()->makeVector(this->constraintGaps().size());
             auto rhsBuffer = this->scalarSpace()->makeVector(this->constraintGaps().size());
             this->scalarSpace()->fill(lagrangeMultipliers, 0);
 
+            // Install the inner target controller.
+            SolverControl<ScalarSpace>* pInnerControl = _pImpl->pLinearOperator->solverControl();
+            const std::optional<ConvergenceTarget<T>> previousInnerTarget = pInnerControl
+                ? std::optional<ConvergenceTarget<T>>(pInnerControl->target())
+                : std::nullopt;
+
+            T forcingTerm = _pImpl->forcingTerm ? _pImpl->forcingTerm->initial() : T(0);
+
             // Run the constraint loop.
-            for (std::size_t iConstraintIteration=0ul; iConstraintIteration<configuration.iterationCount.value(); ++iConstraintIteration) {
+            for (std::size_t iConstraintIteration=0ul; iConstraintIteration<_pImpl->maxIterations; ++iConstraintIteration) {
+                // Update the inner solver's target before solving.
+                if (_pImpl->forcingTerm && pInnerControl) {
+                    innerReference = std::sqrt(this->scalarSpace()->innerProduct(
+                        constrainedRHS,
+                        constrainedRHS));
+                    pInnerControl->setTarget(_pImpl->forcingTerm->target(forcingTerm, innerReference));
+                }
+
                 // Solve the current linear system and apply the update.
                 CIE_BEGIN_EXCEPTION_TRACING
                     _pImpl->pLinearOperator->product(0, constrainedRHS, 1, solutionUpdate);
@@ -202,7 +263,7 @@ void PenaltyConstrainedOperator<T,I>::product(
                     constraintResidual,
                     this->constraintGaps());
                 _pImpl->pConstraintGradientOperator->product(1, solution, 1, constraintResidual);
-                const T constraintResidualNorm = std::sqrt(this->scalarSpace()->innerProduct(
+                const T nextConstraintResidualNorm = std::sqrt(this->scalarSpace()->innerProduct(
                     constraintResidual,
                     constraintResidual));
 
@@ -214,22 +275,45 @@ void PenaltyConstrainedOperator<T,I>::product(
 
                 // Check for convergence.
                 status.iterationCount = iConstraintIteration;
-                status.absoluteResidual = constraintResidualNorm;
-                status.relativeResidual = constraintResidualNorm / initialConstraintResidualNorm;
-                _pImpl->pLogger->submitConstraintStatus(status);
-                if (iConstraintIteration == configuration.iterationCount.value() - 1 || _pImpl->pLogger->lessEqual(
-                        status.absoluteResidual,
-                        configuration.absoluteResidual,
-                        _pImpl->pLogger->scalarComparison())) {
-                            _pImpl->pLogger->report(
-                                StatusReportType::Termination,
-                                _pImpl->verbosity);
-                            break;
-                } else
-                    _pImpl->pLogger->report(
+                status.absoluteResidual = nextConstraintResidualNorm;
+                status.relativeResidual = relativeResidual(nextConstraintResidualNorm, reference);
+                const bool converged = targetSatisfied(
+                    status.absoluteResidual,
+                    status.relativeResidual,
+                    target,
+                    pLogger->scalarComparison());
+                const bool lastIteration = iConstraintIteration == _pImpl->maxIterations - 1;
+                status.termination = converged
+                    ? TerminationReason::TargetReached
+                    : (lastIteration ? TerminationReason::IterationLimit : TerminationReason::Undefined);
+                pLogger->submitConstraintStatus(status);
+                if (converged || lastIteration) {
+                    pLogger->report(
+                        StatusReportType::Termination,
+                        _pImpl->verbosity);
+                    break;
+                } else {
+                    pLogger->report(
                         StatusReportType::Iteration,
                         _pImpl->verbosity);
+                }
+
+                // Prepare the forcing term for the next outer iteration.
+                // If the inner solver hit its iteration limit, its residual is not a reliable
+                // indicator of outer convergence. Keep the current forcing term in that case.
+                const bool innerTargetReached = !pInnerControl
+                    || pInnerControl->status().termination != TerminationReason::IterationLimit;
+                if (_pImpl->forcingTerm && innerTargetReached)
+                    forcingTerm = _pImpl->forcingTerm->update(
+                        nextConstraintResidualNorm,
+                        constraintResidualNorm,
+                        forcingTerm);
+                constraintResidualNorm = nextConstraintResidualNorm;
             } // for iConstraintIteration
+
+            // Restore the inner solver's original target.
+            if (pInnerControl && previousInnerTarget.has_value())
+                pInnerControl->setTarget(previousInnerTarget.value());
 
             this->scalarSpace()->add(
                 out,

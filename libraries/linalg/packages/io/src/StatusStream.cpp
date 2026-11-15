@@ -17,7 +17,7 @@ template <class T>
 struct StatusStream<T>::Impl {
     Ptr<std::ostream> pStream;
 
-    typename StatusStream<T>::Status configuration;
+    ConvergenceTarget<T> target;
 
     typename StatusStream<T>::Status status;
 
@@ -27,18 +27,21 @@ struct StatusStream<T>::Impl {
 
 template <class T>
 StatusStream<T>::StatusStream()
-    : StatusStream(Status())
+    : StatusStream(
+        /*linearSystemTarget=*/ConvergenceTarget<T>(),
+        /*rMabyeStream=*/{},
+        /*scalarComparison=*/{})
 {}
 
 
 template <class T>
 StatusStream<T>::StatusStream(
-    Status linearSystemConfiguration,
+    ConvergenceTarget<T> linearSystemTarget,
     OptionalRef<std::ostream> rMaybeStream,
     utils::Comparison<T> scalarComparison)
         : _pImpl(new Impl {
             .pStream = rMaybeStream.has_value() ? &rMaybeStream.value() : &std::cout,
-            .configuration = linearSystemConfiguration,
+            .target = linearSystemTarget,
             .status = Status(),
             .scalarComparison = scalarComparison})
 {}
@@ -46,6 +49,20 @@ StatusStream<T>::StatusStream(
 
 template <class T>
 StatusStream<T>::StatusStream(StatusStream&&) noexcept = default;
+
+
+template <class T>
+StatusStream<T>::StatusStream(
+    Status linearSystemConfiguration,
+    OptionalRef<std::ostream> rMaybeStream,
+    utils::Comparison<T> scalarComparison)
+        : StatusStream(
+            ConvergenceTarget<T> {
+                .absoluteResidual = linearSystemConfiguration.absoluteResidual,
+                .relativeResidual = linearSystemConfiguration.relativeResidual},
+            rMaybeStream,
+            scalarComparison)
+{}
 
 
 template <class T>
@@ -62,13 +79,13 @@ void StatusStream<T>::report(
     Verbosity verbosity) {
         CIE_BEGIN_EXCEPTION_TRACING
             Ref<std::ostream> rStream = *_pImpl->pStream;
-            const bool linearSystemAbsoluteConverged = this->lessEqual(
+            const bool linearSystemAbsoluteConverged = targetSatisfied(
                     this->linearSystemStatus().absoluteResidual,
-                    this->linearSystemConfiguration().absoluteResidual,
+                    this->linearSystemTarget().absoluteResidual,
                     this->scalarComparison());
-            const bool linearSystemRelativeConverged = this->lessEqual(
+            const bool linearSystemRelativeConverged = targetSatisfied(
                     this->linearSystemStatus().relativeResidual,
-                    this->linearSystemConfiguration().relativeResidual,
+                    this->linearSystemTarget().relativeResidual,
                     this->scalarComparison());
             const bool linearSystemConverged = linearSystemAbsoluteConverged || linearSystemRelativeConverged;
 
@@ -117,9 +134,9 @@ void StatusStream<T>::report(
 
 
 template <class T>
-Ref<const typename StatusStream<T>::Status>
-StatusStream<T>::linearSystemConfiguration() const {
-    return _pImpl->configuration;
+Ref<const ConvergenceTarget<T>>
+StatusStream<T>::linearSystemTarget() const {
+    return _pImpl->target;
 }
 
 
@@ -131,8 +148,25 @@ StatusStream<T>::linearSystemStatus() const {
 
 
 template <class T>
+void StatusStream<T>::configureLinearSystem(ConvergenceTarget<T> target) {
+    _pImpl->target = target;
+}
+
+
+template <class T>
+typename StatusStream<T>::Status StatusStream<T>::linearSystemConfiguration() const {
+    return Status {
+        .iterationCount = {},
+        .absoluteResidual = _pImpl->target.absoluteResidual,
+        .relativeResidual = _pImpl->target.relativeResidual};
+}
+
+
+template <class T>
 void StatusStream<T>::configureLinearSystem(Status configuration) {
-    _pImpl->configuration = configuration;
+    this->configureLinearSystem(ConvergenceTarget<T> {
+        .absoluteResidual = configuration.absoluteResidual,
+        .relativeResidual = configuration.relativeResidual});
 }
 
 

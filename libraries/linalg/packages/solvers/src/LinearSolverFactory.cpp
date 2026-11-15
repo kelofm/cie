@@ -31,6 +31,20 @@ concept CrossAssignableSpaces
     TTargetSpace& targetSpace) {
         {targetSpace.assign(target, source)} -> std::same_as<void>;
 }; // concept CrossAssignableSpaces
+
+
+/// @brief Parse a convergence target from a linear solver configuration.
+template <class TValue>
+ConvergenceTarget<TValue> parseConvergenceTarget(Ref<const cie::io::JSONObject> rConfiguration) {
+    ConvergenceTarget<TValue> target;
+    if (rConfiguration.hasKey("absolute-residual") && !rConfiguration["absolute-residual"].is<std::nullptr_t>())
+        target.absoluteResidual = static_cast<TValue>(rConfiguration["absolute-residual"].as<double>());
+    if (rConfiguration.hasKey("relative-residual") && !rConfiguration["relative-residual"].is<std::nullptr_t>())
+        target.relativeResidual = static_cast<TValue>(rConfiguration["relative-residual"].as<double>());
+    if (rConfiguration.hasKey("reference-residual") && !rConfiguration["reference-residual"].is<std::nullptr_t>())
+        target.referenceResidual = static_cast<TValue>(rConfiguration["reference-residual"].as<double>());
+    return target;
+} // parseConvergenceTarget
 } // namespace detail
 
 
@@ -39,8 +53,14 @@ template <
     LinalgSpaceLike TSourceIndexSpace,
     LinalgSpaceLike TTargetScalarSpace,
     LinalgSpaceLike TTargetIndexSpace>
-class CastSolver final : public LoggedOperator<TSourceScalarSpace> {
+class CastSolver final
+    :   public LoggedOperator<TSourceScalarSpace>,
+        public SolverControl<TSourceScalarSpace> {
 public:
+    using Target = ConvergenceTarget<typename TSourceScalarSpace::Value>;
+
+    using Status = typename StatusStream<typename TSourceScalarSpace::Value>::Status;
+
     CastSolver() noexcept = default;
 
     CastSolver(
@@ -135,6 +155,49 @@ public:
     void setLogger(Ref<const std::shared_ptr<StatusStream<typename TSourceScalarSpace::Value>>> rpLogger) override {
         LoggedOperator<TSourceScalarSpace>::setLogger(_pOperator->streamLogger());
         _pOperator->setLogger(rpLogger);
+    }
+
+    [[nodiscard]] SolverControl<TSourceScalarSpace>* solverControl() noexcept override {
+        return _pOperator && _pOperator->solverControl() ? this : nullptr;
+    }
+
+    [[nodiscard]] const SolverControl<TSourceScalarSpace>* solverControl() const noexcept override {
+        return _pOperator && _pOperator->solverControl() ? this : nullptr;
+    }
+
+    [[nodiscard]] Target target() const override {
+        Target target;
+        if (auto* pControl = _pOperator ? _pOperator->solverControl() : nullptr) {
+            const auto innerTarget = pControl->target();
+            target.absoluteResidual = innerTarget.absoluteResidual;
+            target.relativeResidual = innerTarget.relativeResidual;
+            target.referenceResidual = innerTarget.referenceResidual;
+        }
+        return target;
+    }
+
+    void setTarget(Target target) override {
+        if (auto* pControl = _pOperator ? _pOperator->solverControl() : nullptr) {
+            typename SolverControl<TTargetScalarSpace>::Target innerTarget;
+            innerTarget.absoluteResidual = target.absoluteResidual;
+            innerTarget.relativeResidual = target.relativeResidual;
+            innerTarget.referenceResidual = target.referenceResidual;
+            pControl->setTarget(innerTarget);
+        }
+    }
+
+    [[nodiscard]] Status status() const override {
+        Status status;
+        if (auto* pControl = _pOperator ? _pOperator->solverControl() : nullptr) {
+            const auto innerStatus = pControl->status();
+            status.iterationCount = innerStatus.iterationCount;
+            if (innerStatus.absoluteResidual.has_value())
+                status.absoluteResidual = static_cast<typename TSourceScalarSpace::Value>(innerStatus.absoluteResidual.value());
+            if (innerStatus.relativeResidual.has_value())
+                status.relativeResidual = static_cast<typename TSourceScalarSpace::Value>(innerStatus.relativeResidual.value());
+            status.termination = innerStatus.termination;
+        }
+        return status;
     }
 
 private:
@@ -279,10 +342,8 @@ void registerCG(Ref<LinearSolverFactory<
                             pLHSOperator,
                             pScalarSpace,
                             pMaybePreconditioner.has_value() ? pMaybePreconditioner.value() : nullptr,
-                            typename ConjugateGradients<DefaultSpace<T>>::Status {
-                                .iterationCount = static_cast<std::size_t>(rConfiguration["max-iterations"].as<double>()),
-                                .absoluteResidual = static_cast<T>(rConfiguration["absolute-residual"].as<double>()),
-                                .relativeResidual = static_cast<T>(rConfiguration["relative-residual"].as<double>())},
+                            detail::parseConvergenceTarget<T>(rConfiguration),
+                            static_cast<std::size_t>(rConfiguration["max-iterations"].as<double>()),
                             static_cast<Verbosity>(rConfiguration["verbosity"].as<int>()));
                     CIE_END_EXCEPTION_TRACING
                 };
@@ -306,8 +367,8 @@ void registerEigenCG(Ref<LinearSolverFactory<
                     CIE_BEGIN_EXCEPTION_TRACING
                         return std::make_shared<EigenCG<T,I>>(
                             lhs,
+                            detail::parseConvergenceTarget<T>(rConfiguration),
                             static_cast<I>(rConfiguration["max-iterations"].as<double>()),
-                            static_cast<T>(rConfiguration["relative-residual"].as<double>()),
                             rConfiguration["preconditioner"].as<std::string>(),
                             static_cast<Verbosity>(rConfiguration["verbosity"].as<int>()),
                             pScalarSpace->getThreads());
@@ -459,10 +520,8 @@ void registerCG(Ref<LinearSolverFactory<
                             pLHSOperator,
                             pScalarSpace,
                             pMaybePreconditioner.has_value() ? pMaybePreconditioner.value() : nullptr,
-                            typename ConjugateGradients<SYCLSpace<T>>::Status {
-                                .iterationCount = static_cast<std::size_t>(rConfiguration["max-iterations"].as<double>()),
-                                .absoluteResidual = static_cast<T>(rConfiguration["absolute-residual"].as<double>()),
-                                .relativeResidual = static_cast<T>(rConfiguration["relative-residual"].as<double>())},
+                            detail::parseConvergenceTarget<T>(rConfiguration),
+                            static_cast<std::size_t>(rConfiguration["max-iterations"].as<double>()),
                             static_cast<Verbosity>(rConfiguration["verbosity"].as<int>()));
                     CIE_END_EXCEPTION_TRACING
                 };

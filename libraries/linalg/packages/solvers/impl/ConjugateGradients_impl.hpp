@@ -45,6 +45,22 @@ ConjugateGradients<TS>::ConjugateGradients(
 
 
 template <LinalgSpaceLike TS>
+ConjugateGradients<TS>::ConjugateGradients(
+    std::shared_ptr<LinearOperator<TS>> pLhs,
+    std::shared_ptr<TS> pSpace,
+    std::shared_ptr<LinearOperator<TS>> pPreconditioner,
+    Target target,
+    std::optional<std::size_t> iterationLimit,
+    Verbosity verbosity)
+    :   IterativeSolver<TS>(target, iterationLimit),
+        _pLhs(pLhs),
+        _pPreconditioner(pPreconditioner),
+        _pSpace(pSpace),
+        _verbosity(verbosity)
+{}
+
+
+template <LinalgSpaceLike TS>
 void ConjugateGradients<TS>::product(
     typename TS::Value inScale,
     typename TS::ConstVectorView in,
@@ -58,7 +74,8 @@ void ConjugateGradients<TS>::product(
                 "incompatible vector sizes {} != {}",
                 _pSpace->size(in), systemSize))
 
-        const Status settings = this->configuration();
+        const Target target = this->target();
+        const std::optional<std::size_t> maybeIterationLimit = this->iterationLimit();
         Status status {
             .iterationCount   = {},
             .absoluteResidual = {},
@@ -71,8 +88,10 @@ void ConjugateGradients<TS>::product(
         typename TS::Vector solution = _pSpace->makeVector(systemSize);
         _pSpace->assign(solution, out);
 
-        if (settings.iterationCount.has_value() && settings.iterationCount.value()) {
+        if (maybeIterationLimit.has_value() && maybeIterationLimit.value()) {
             CIE_BEGIN_EXCEPTION_TRACING
+                const std::size_t maxIterations = maybeIterationLimit.value();
+
                 // Define buffers.
                 typename TS::Vector search = _pSpace->makeVector(systemSize);
                 typename TS::Vector searchProduct = _pSpace->makeVector(systemSize);
@@ -88,21 +107,28 @@ void ConjugateGradients<TS>::product(
                 typename TS::Value residualNorm = _pSpace->innerProduct(residual, residual);
                 typename TS::Value preconditionedNorm = 0;
                 const typename TS::Value initialResidualNorm = std::sqrt(residualNorm);
+                const typename TS::Value reference = target.referenceResidual.value_or(initialResidualNorm);
 
                 status.absoluteResidual = initialResidualNorm;
-                status.relativeResidual = 1;
+                status.relativeResidual = relativeResidual(initialResidualNorm, reference);
 
-                this->updateStatus(status);
-                if (this->streamLogger()->lessEqual(status.absoluteResidual, settings.absoluteResidual, this->streamLogger()->scalarComparison())
-                    || this->streamLogger()->lessEqual(status.relativeResidual, settings.relativeResidual, this->streamLogger()->scalarComparison())) {
-                        this->streamLogger()->report(
-                            StatusReportType::Termination,
-                            _verbosity);
-                        return;
-                } else
+                if (targetSatisfied(
+                        status.absoluteResidual,
+                        status.relativeResidual,
+                        target,
+                        this->streamLogger()->scalarComparison())) {
+                            status.termination = TerminationReason::TargetReached;
+                            this->updateStatus(status);
+                            this->streamLogger()->report(
+                                StatusReportType::Termination,
+                                _verbosity);
+                            return;
+                } else {
+                    this->updateStatus(status);
                     this->streamLogger()->report(
                         StatusReportType::Iteration,
                         _verbosity);
+                }
 
                 // Compute the initial search direction.
                 if (_pPreconditioner) {
@@ -125,7 +151,7 @@ void ConjugateGradients<TS>::product(
                             0))
                 }
 
-                for (status.iterationCount=0; status.iterationCount.value()<settings.iterationCount.value(); ++status.iterationCount.value()) {
+                for (status.iterationCount=0; status.iterationCount.value()<maxIterations; ++status.iterationCount.value()) {
                     // Compute part of the denominator of the search scale.
                     _pLhs->product(0, search, 1, searchProduct);
 
@@ -165,22 +191,31 @@ void ConjugateGradients<TS>::product(
 
                     // Check whether the convergence criterion is satisfied.
                     status.absoluteResidual = std::sqrt(residualNorm);
-                    status.relativeResidual = *status.absoluteResidual / initialResidualNorm;
+                    status.relativeResidual = relativeResidual(*status.absoluteResidual, reference);
 
+                    const bool converged = targetSatisfied(
+                        status.absoluteResidual,
+                        status.relativeResidual,
+                        target,
+                        this->streamLogger()->scalarComparison());
+                    const bool lastIteration = status.iterationCount.value() == maxIterations - 1;
+
+                    status.termination = converged
+                        ? TerminationReason::TargetReached
+                        : (lastIteration ? TerminationReason::IterationLimit : TerminationReason::Undefined);
                     this->updateStatus(status);
-                    if (this->streamLogger()->lessEqual(status.absoluteResidual, settings.absoluteResidual, this->streamLogger()->scalarComparison())
-                        || this->streamLogger()->lessEqual(status.relativeResidual, settings.relativeResidual, this->streamLogger()->scalarComparison())
-                        || status.iterationCount.value() == settings.iterationCount.value() - 1) {
-                            this->streamLogger()->report(
-                                StatusReportType::Termination,
-                                _verbosity);
-                            break;
+
+                    if (converged || lastIteration) {
+                        this->streamLogger()->report(
+                            StatusReportType::Termination,
+                            _verbosity);
+                        break;
                     } else {
                         this->streamLogger()->report(
                             StatusReportType::Iteration,
                             _verbosity);
                     }
-                } // for status.iterationCount in range(settings.iterationCount)
+                } // for status.iterationCount in range(maxIterations)
             CIE_END_EXCEPTION_TRACING
         }
 

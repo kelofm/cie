@@ -17,11 +17,23 @@
             "default" : 1e3,
             "description" : "Maximum number of iterations to perform."
         },
+        "absolute-residual" : {
+            "type" : "number",
+            "minimum" : 0,
+            "default" : 0,
+            "description" : "Stop iterating once the residual's 2-norm drops below this value."
+        },
         "relative-residual" : {
             "type" : "number",
             "minimum" : 0,
             "default" : 1e-6,
-            "description" : "Stop iterating once the residual's 2-norm divided by the initial residual's 2-norm drops below this value."
+            "description" : "Stop iterating once the residual's 2-norm divided by the reference residual drops below this value. If no reference residual is set, the right hand side's 2-norm is used."
+        },
+        "reference-residual" : {
+            "type" : ["number", "null"],
+            "minimum" : 0,
+            "default" : null,
+            "description" : "Reference residual used as the denominator of the relative convergence criterion."
         },
         "verbosity" : {
             "type" : "integer",
