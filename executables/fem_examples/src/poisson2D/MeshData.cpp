@@ -5,6 +5,9 @@
 #include "packages/numeric/inc/GaussLegendreQuadrature.hpp"
 #include "packages/numeric/inc/QuadraturePointFactory.hpp"
 
+// --- Utility Includes ---
+#include "packages/macros/inc/checks.hpp"
+
 
 namespace cie::fem {
 
@@ -199,6 +202,41 @@ std::span<const std::pair<
 
 void MeshData::setCells(RightRef<std::vector<Cell>> rCells) noexcept {
     _cells = std::move(rCells);
+}
+
+
+void MeshData::buildSpace(Tree tree, unsigned degree) {
+    _tree = std::make_unique<Tree>(std::move(tree));
+
+    const Size cellCount = _tree->cellCount();
+    _degrees.assign(cellCount, degree);
+
+    const Size capacity = Space::requiredStorageSize(_degrees);
+    _masks.resize(cellCount);
+    _locations.resize(cellCount);
+    _maskStorage.resize(cellCount * capacity);
+    _locationStorage.assign(cellCount * capacity, Space::invalidIndex);
+
+    _space.reset();
+    _space.emplace(
+        *_tree,
+        _degrees,
+        _masks,
+        _locations,
+        _maskStorage,
+        _locationStorage);
+}
+
+
+const MeshData::Space& MeshData::space() const {
+    CIE_CHECK(_space.has_value(), "The mesh DoF assignment has not been built yet")
+    return _space.value();
+}
+
+
+MeshData::Space& MeshData::space() {
+    CIE_CHECK(_space.has_value(), "The mesh DoF assignment has not been built yet")
+    return _space.value();
 }
 
 

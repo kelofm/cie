@@ -12,37 +12,33 @@
 // --- STL Includes ---
 #include <queue>
 
-
 namespace cie::concepts {
-
 
 /// @ingroup cieutils
 template <class T>
-concept ContiguousTreeNode
-= requires (T instance, const T constInstance) {
-    typename T::Index;                                                      ///< index type
-    T::ChildrenPerNode;                                                     ///< unsigned integer value
+concept ContiguousTreeNode = requires(T instance, const T constInstance) {
+    typename T::Index;  ///< index type
+    T::ChildrenPerNode; ///< unsigned integer value
 
-    {T::makeRoot()} -> std::same_as<T>;
-    {constInstance.isLeaf()} -> std::same_as<bool>;
-    {constInstance.getChildBegin()} -> std::same_as<typename T::Index>;
-    {constInstance.getParentIndex()} -> std::same_as<typename T::Index>;
-    {instance.unsetChildBegin()};
-    {instance.setNull()};
-    {constInstance.isNull()} -> std::same_as<bool>;
+    { T::makeRoot() } -> std::same_as<T>;
+    { constInstance.isLeaf() } -> std::same_as<bool>;
+    { constInstance.getChildBegin() } -> std::same_as<typename T::Index>;
+    { constInstance.getParentIndex() } -> std::same_as<typename T::Index>;
+    { instance.unsetChildBegin() };
+    { instance.setNull() };
+    { constInstance.isNull() } -> std::same_as<bool>;
 }; // concept ContiguousTreeNode
-
 
 } // namespace cie::concepts
 
-
 namespace cie::utils {
 
-
 /// @ingroup cieutils
-template <concepts::ContiguousTreeNode TNode, concepts::Integer TIndex, class TParallelTag = tags::Serial>
+template <concepts::ContiguousTreeNode TNode,
+          concepts::Integer TIndex,
+          class TParallelTag = tags::Serial>
 class ContiguousTree {
-private:
+    private:
     using NodeContainer = std::vector<TNode>;
 
     using IndexContainer = std::queue<TIndex>;
@@ -51,7 +47,7 @@ private:
 
     static inline constexpr const Size ChildrenPerNode = TNode::ChildrenPerNode;
 
-public:
+    public:
     CIE_DEFINE_CLASS_POINTERS(ContiguousTree)
 
     using Node = TNode;
@@ -66,7 +62,7 @@ public:
 
     using size_type = typename NodeContainer::size_type;
 
-public:
+    public:
     ContiguousTree();
 
     CIE_DEFINE_CLASS_DEFAULT_MOVES(ContiguousTree)
@@ -85,7 +81,8 @@ public:
     ///                      and level as argument, and produce a bool that
     ///                      indicates whether the visit loop should be continued.
     /// @details Single thread version.
-    template <concepts::FunctionWithSignature<bool, const TNode&, TIndex> TFunctor>
+    template <
+        concepts::FunctionWithSignature<bool, const TNode&, TIndex> TFunctor>
     void visit(const TFunctor& rVisitFunctor) const;
 
     /// @brief Invoke a functor on every node in the tree.
@@ -99,7 +96,9 @@ public:
     /// @param rPool: Thread pool to use for multithreading.
     /// @details Multithread version.
     /// @todo Implement multithreaded version.
-    template <concepts::FunctionWithSignature<bool, const TNode&, TIndex> TFunctor, concepts::ThreadPool TPool>
+    template <
+        concepts::FunctionWithSignature<bool, const TNode&, TIndex> TFunctor,
+        concepts::ThreadPool TPool>
     void visit(const TFunctor& rVisitFunctor, TPool& rPool) const;
 
     /// @brief Insert @p TNode::ChildrenPerNode nodes at once (thread safe if tags::SMP).
@@ -125,23 +124,22 @@ public:
 
     iterator end() noexcept;
 
-private:
+    private:
     /// @brief Get the total number of nodes, including nulls.
     Size numberOfNodes() const;
 
     Size numberOfNulls() const;
 
-protected:
+    protected:
     NodeContainer _nodes;
 
-private:
+    private:
     /// @brief Indices pointing to the beginning of @p TNode::ChildrenPerNode long sets of erased nodes.
     IndexContainer _availableIndices;
 
     mutable Mutex _mutex;
 }; // class ContiguousTree
 
-
-} // cie::utils
+} // namespace cie::utils
 
 #include "packages/trees/impl/ContiguousTree_impl.hpp"

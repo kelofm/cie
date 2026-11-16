@@ -205,10 +205,10 @@ void VTKHDF::Output::writeFieldVariables(
 
         // Sanity checks.
         CIE_CHECK(
-            cells.size() == rMesh.vertices().size(),
+            cells.size() == rMesh.data().cells().size(),
             std::format(
                 "number of cells in the mesh({}) does not match the number of provided cells ({})",
-                rMesh.vertices().size(),
+                rMesh.data().cells().size(),
                 cells.size()))
         const std::size_t cellCount = cells.size();
         constexpr std::size_t pointsPerCell = intPow<std::size_t>(2, TCell::ParametricDimension);

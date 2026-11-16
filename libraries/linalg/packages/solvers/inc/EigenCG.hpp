@@ -26,6 +26,8 @@ private:
 public:
     using typename Base::Status;
 
+    using typename Base::Target;
+
     EigenCG();
 
     EigenCG(EigenCG&&) noexcept;
@@ -42,6 +44,14 @@ public:
         CSRView<const TValue,const TIndex> lhs,
         TIndex maxIterations,
         TValue relativeResidual,
+        std::string_view preconditionerName = "diagonal",
+        Verbosity verbosity = Verbosity::Warnings,
+        OptionalRef<mp::ThreadPoolBase> rMaybeThreads = {});
+
+    EigenCG(
+        CSRView<const TValue,const TIndex> lhs,
+        Target target,
+        TIndex maxIterations,
         std::string_view preconditionerName = "diagonal",
         Verbosity verbosity = Verbosity::Warnings,
         OptionalRef<mp::ThreadPoolBase> rMaybeThreads = {});

@@ -10,59 +10,63 @@
 #include <limits>
 #include <stack>
 
-
 namespace cie::utils {
 
-
-template <concepts::ContiguousTreeNode TNode, concepts::Integer TIndex, class TTag>
-ContiguousTree<TNode,TIndex,TTag>::ContiguousTree()
-    :   _nodes(),
-        _availableIndices(),
-        _mutex() {
-            _nodes.emplace_back(TNode::makeRoot());
+template <concepts::ContiguousTreeNode TNode,
+          concepts::Integer TIndex,
+          class TTag>
+ContiguousTree<TNode, TIndex, TTag>::ContiguousTree()
+    : _nodes()
+    , _availableIndices()
+    , _mutex() {
+    _nodes.emplace_back(TNode::makeRoot());
 }
 
-
-template <concepts::ContiguousTreeNode TNode, concepts::Integer TIndex, class TTag>
-void
-ContiguousTree<TNode,TIndex,TTag>::erase(TIndex nodeIndex) {
+template <concepts::ContiguousTreeNode TNode,
+          concepts::Integer TIndex,
+          class TTag>
+void ContiguousTree<TNode, TIndex, TTag>::erase(TIndex nodeIndex) {
     CIE_BEGIN_EXCEPTION_TRACING
-        CIE_CHECK(nodeIndex, "Attempt to erase the root node")
-        CIE_OUT_OF_RANGE_CHECK(nodeIndex + ContiguousTree::ChildrenPerNode < _nodes.size())
-        CIE_DEBUG_CHECK((nodeIndex - 1) % ContiguousTree::ChildrenPerNode == 0, "Attempt to partly erase sibling nodes")
 
-        [[maybe_unused]] const auto lock = _mutex.makeScopedLock();
-        std::stack<TIndex,std::vector<TIndex>> indexStack;
-        indexStack.push(nodeIndex);
+    CIE_CHECK(nodeIndex, "Attempt to erase the root node")
+    CIE_OUT_OF_RANGE_CHECK(nodeIndex + ContiguousTree::ChildrenPerNode <
+                           _nodes.size())
+    CIE_DEBUG_CHECK((nodeIndex - 1) % ContiguousTree::ChildrenPerNode == 0,
+                    "Attempt to partly erase sibling nodes")
 
-        while (!indexStack.empty()) {
-            const auto iNode = indexStack.top();
-            indexStack.pop();
+    [[maybe_unused]] const auto lock = _mutex.makeScopedLock();
+    std::stack<TIndex, std::vector<TIndex>> indexStack;
+    indexStack.push(nodeIndex);
 
-            for (unsigned iSibling=0; iSibling<ContiguousTree::ChildrenPerNode; ++iSibling) {
-                Ref<TNode> rNode = this->_nodes[iNode + iSibling];
-                if (!rNode.isLeaf()) {
-                    indexStack.push(rNode.getChildBegin());
-                }
-                rNode.setNull();
+    while (!indexStack.empty()) {
+        const auto iNode = indexStack.top();
+        indexStack.pop();
+
+        for (unsigned iSibling = 0; iSibling < ContiguousTree::ChildrenPerNode;
+             ++iSibling) {
+            Ref<TNode> rNode = this->_nodes[iNode + iSibling];
+            if (!rNode.isLeaf()) {
+                indexStack.push(rNode.getChildBegin());
             }
-
-            _availableIndices.push(iNode);
+            rNode.setNull();
         }
+
+        _availableIndices.push(iNode);
+    }
     CIE_END_EXCEPTION_TRACING
 }
 
-
-template <concepts::ContiguousTreeNode TNode, concepts::Integer TIndex, class TTag>
+template <concepts::ContiguousTreeNode TNode,
+          concepts::Integer TIndex,
+          class TTag>
 template <concepts::FunctionWithSignature<bool, const TNode&, TIndex> TFunctor>
-void
-ContiguousTree<TNode,TIndex,TTag>::visit(const TFunctor& rVisitFunctor) const
-{
+void ContiguousTree<TNode, TIndex, TTag>::visit(
+    const TFunctor& rVisitFunctor) const {
     CIE_BEGIN_EXCEPTION_TRACING
 
     CIE_OUT_OF_RANGE_CHECK(!_nodes.empty())
-    using IndexPair = std::pair<TIndex,TIndex>; // {iNode, depth}
-    std::stack<IndexPair,DynamicArray<IndexPair>> indexStack;
+    using IndexPair = std::pair<TIndex, TIndex>; // {iNode, depth}
+    std::stack<IndexPair, DynamicArray<IndexPair>> indexStack;
 
     if (!_nodes.front().isLeaf()) {
         indexStack.emplace(0, 0);
@@ -72,7 +76,8 @@ ContiguousTree<TNode,TIndex,TTag>::visit(const TFunctor& rVisitFunctor) const
         const auto indexPair = indexStack.top();
         indexStack.pop();
 
-        for (TIndex iSibling=0; iSibling<TNode::ChildrenPerNode; ++iSibling) {
+        for (TIndex iSibling = 0; iSibling < TNode::ChildrenPerNode;
+             ++iSibling) {
             const TIndex iNode = indexPair.first + iSibling;
             Ref<const Node> rNode = _nodes[iNode];
             if (!rVisitFunctor(rNode, indexPair.second)) {
@@ -87,20 +92,21 @@ ContiguousTree<TNode,TIndex,TTag>::visit(const TFunctor& rVisitFunctor) const
     CIE_END_EXCEPTION_TRACING
 }
 
-
-template <concepts::ContiguousTreeNode TNode, concepts::Integer TIndex, class TTag>
-template <concepts::FunctionWithSignature<bool, const TNode&, TIndex> TFunctor, concepts::ThreadPool TPool>
-void
-ContiguousTree<TNode,TIndex,TTag>::visit(const TFunctor&, TPool&) const
-{
-    CIE_THROW(NotImplementedException, "Multithreaded node visiting is not implemented yet")
+template <concepts::ContiguousTreeNode TNode,
+          concepts::Integer TIndex,
+          class TTag>
+template <concepts::FunctionWithSignature<bool, const TNode&, TIndex> TFunctor,
+          concepts::ThreadPool TPool>
+void ContiguousTree<TNode, TIndex, TTag>::visit(const TFunctor&, TPool&) const {
+    CIE_THROW(NotImplementedException,
+              "Multithreaded node visiting is not implemented yet")
 }
 
-
-template <concepts::ContiguousTreeNode TNode, concepts::Integer TIndex, class TTag>
+template <concepts::ContiguousTreeNode TNode,
+          concepts::Integer TIndex,
+          class TTag>
 template <concepts::Iterator<TNode> TIterator>
-TIndex ContiguousTree<TNode,TIndex,TTag>::insert(TIterator itNodeBegin)
-{
+TIndex ContiguousTree<TNode, TIndex, TTag>::insert(TIterator itNodeBegin) {
     CIE_BEGIN_EXCEPTION_TRACING
 
     static_assert(TNode::ChildrenPerNode < std::numeric_limits<TIndex>::max(),
@@ -115,11 +121,13 @@ TIndex ContiguousTree<TNode,TIndex,TTag>::insert(TIterator itNodeBegin)
         const auto size = _nodes.size();
         iBegin = size;
         const auto extendedSize = _nodes.size() + TNode::ChildrenPerNode;
-        CIE_CHECK(size < extendedSize && extendedSize <= std::numeric_limits<TIndex>::max(),
+        CIE_CHECK(size < extendedSize &&
+                      extendedSize <= std::numeric_limits<TIndex>::max(),
                   "Index overflow!")
 
         _nodes.reserve(extendedSize); // <-- this isn't that relevant here
-        for (TIndex i=0; i<ContiguousTree::ChildrenPerNode; ++i, ++itNodeBegin) {
+        for (TIndex i = 0; i < ContiguousTree::ChildrenPerNode;
+             ++i, ++itNodeBegin) {
             _nodes.emplace_back(*itNodeBegin);
         }
     } else {
@@ -130,7 +138,7 @@ TIndex ContiguousTree<TNode,TIndex,TTag>::insert(TIterator itNodeBegin)
         // Insert nodes
         auto itNode = _nodes.begin() + iBegin;
         const auto itNodeEnd = itNode + ContiguousTree::ChildrenPerNode;
-        for (; itNode!=itNodeEnd; ++itNode, ++itNodeBegin) {
+        for (; itNode != itNodeEnd; ++itNode, ++itNodeBegin) {
             *itNode = *itNodeBegin;
         }
     }
@@ -140,11 +148,10 @@ TIndex ContiguousTree<TNode,TIndex,TTag>::insert(TIterator itNodeBegin)
     CIE_END_EXCEPTION_TRACING
 }
 
-
-template <concepts::ContiguousTreeNode TNode, concepts::Integer TIndex, class TTag>
-void
-ContiguousTree<TNode,TIndex,TTag>::clear() noexcept
-{
+template <concepts::ContiguousTreeNode TNode,
+          concepts::Integer TIndex,
+          class TTag>
+void ContiguousTree<TNode, TIndex, TTag>::clear() noexcept {
     auto root = std::move(_nodes[0]);
     root.unsetChildBegin();
     _nodes.clear();
@@ -152,82 +159,78 @@ ContiguousTree<TNode,TIndex,TTag>::clear() noexcept
     _availableIndices = {};
 }
 
-
-template <concepts::ContiguousTreeNode TNode, concepts::Integer TIndex, class TTag>
-void
-ContiguousTree<TNode,TIndex,TTag>::reset()
-{
+template <concepts::ContiguousTreeNode TNode,
+          concepts::Integer TIndex,
+          class TTag>
+void ContiguousTree<TNode, TIndex, TTag>::reset() {
     TNode root = std::move(_nodes[0]);
     _nodes = NodeContainer();
     _availableIndices = IndexContainer();
     _nodes.emplace_back(std::move(root));
 }
 
-
-template <concepts::ContiguousTreeNode TNode, concepts::Integer TIndex, class TTag>
-Size
-ContiguousTree<TNode,TIndex,TTag>::size() const noexcept
-{
-    return std::count_if(_nodes.begin(),
-                         _nodes.end(),
-                         [](const auto& rNode){return !rNode.isNull();});
+template <concepts::ContiguousTreeNode TNode,
+          concepts::Integer TIndex,
+          class TTag>
+Size ContiguousTree<TNode, TIndex, TTag>::size() const noexcept {
+    return std::count_if(_nodes.begin(), _nodes.end(), [](const auto& rNode) {
+        return !rNode.isNull();
+    });
 }
 
-
-template <concepts::ContiguousTreeNode TNode, concepts::Integer TIndex, class TTag>
-Bool
-ContiguousTree<TNode,TIndex,TTag>::empty() const noexcept
-{
+template <concepts::ContiguousTreeNode TNode,
+          concepts::Integer TIndex,
+          class TTag>
+Bool ContiguousTree<TNode, TIndex, TTag>::empty() const noexcept {
     return this->size() == 0;
 }
 
-
-template <concepts::ContiguousTreeNode TNode, concepts::Integer TIndex, class TTag>
-Size
-ContiguousTree<TNode,TIndex,TTag>::numberOfNodes() const
-{
+template <concepts::ContiguousTreeNode TNode,
+          concepts::Integer TIndex,
+          class TTag>
+Size ContiguousTree<TNode, TIndex, TTag>::numberOfNodes() const {
     return _nodes.size();
 }
 
-
-template <concepts::ContiguousTreeNode TNode, concepts::Integer TIndex, class TTag>
-Size
-ContiguousTree<TNode,TIndex,TTag>::numberOfNulls() const
-{
+template <concepts::ContiguousTreeNode TNode,
+          concepts::Integer TIndex,
+          class TTag>
+Size ContiguousTree<TNode, TIndex, TTag>::numberOfNulls() const {
     return _nodes.size() - this->size();
 }
 
-
-template <concepts::ContiguousTreeNode TNode, concepts::Integer TIndex, class TTag>
-typename ContiguousTree<TNode,TIndex,TTag>::const_iterator
-ContiguousTree<TNode,TIndex,TTag>::begin() const noexcept
-{
+template <concepts::ContiguousTreeNode TNode,
+          concepts::Integer TIndex,
+          class TTag>
+typename ContiguousTree<TNode, TIndex, TTag>::const_iterator
+ContiguousTree<TNode, TIndex, TTag>::begin() const noexcept {
     return _nodes.begin();
 }
 
-
-template <concepts::ContiguousTreeNode TNode, concepts::Integer TIndex, class TTag>
-typename ContiguousTree<TNode,TIndex,TTag>::iterator
-ContiguousTree<TNode,TIndex,TTag>::begin() noexcept
-{
+template <concepts::ContiguousTreeNode TNode,
+          concepts::Integer TIndex,
+          class TTag>
+typename ContiguousTree<TNode, TIndex, TTag>::iterator
+ContiguousTree<TNode, TIndex, TTag>::begin() noexcept {
     return _nodes.begin();
 }
 
-
-template <concepts::ContiguousTreeNode TNode, concepts::Integer TIndex, class TTag>
-typename ContiguousTree<TNode,TIndex,TTag>::const_iterator
-ContiguousTree<TNode,TIndex,TTag>::end() const noexcept
-{
+template <concepts::ContiguousTreeNode TNode,
+          concepts::Integer TIndex,
+          class TTag>
+typename ContiguousTree<TNode, TIndex, TTag>::const_iterator
+ContiguousTree<TNode, TIndex, TTag>::end() const noexcept {
     return _nodes.end();
 }
 
-
-template <concepts::ContiguousTreeNode TNode, concepts::Integer TIndex, class TTag>
-typename ContiguousTree<TNode,TIndex,TTag>::iterator
-ContiguousTree<TNode,TIndex,TTag>::end() noexcept
-{
+template <concepts::ContiguousTreeNode TNode,
+          concepts::Integer TIndex,
+          class TTag>
+typename ContiguousTree<TNode, TIndex, TTag>::iterator
+ContiguousTree<TNode, TIndex, TTag>::end() noexcept {
     return _nodes.end();
 }
-
 
 } // namespace cie::utils
+
+#endif

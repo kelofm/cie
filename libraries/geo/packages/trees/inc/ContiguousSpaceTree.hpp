@@ -21,8 +21,7 @@ namespace detail {
 
 
 template <Size Dim, concepts::Integer TIndex>
-class CSTNode
-{
+class CSTNode {
 private:
     template <concepts::Object TG, concepts::Integer TI>
     friend class ContiguousSpaceTree;
@@ -75,10 +74,12 @@ private:
 template <concepts::Object TGeometry,
           concepts::Integer TIndex,
           class TParallelTag = tags::Serial>
-class ContiguousSpaceTree : public TGeometry,
-                            public utils::ContiguousTree<detail::CSTNode<TGeometry::Dimension,TIndex>,
-                                                         TIndex,
-                                                         TParallelTag> {
+class ContiguousSpaceTree
+    :   public TGeometry,
+        public utils::ContiguousTree<
+            detail::CSTNode<TGeometry::Dimension,TIndex>,
+            TIndex,
+            TParallelTag> {
 public:
     using Geometry = TGeometry;
 

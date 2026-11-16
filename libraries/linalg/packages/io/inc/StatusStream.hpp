@@ -1,5 +1,8 @@
 #pragma once
 
+// --- Linalg Includes ---
+#include "packages/io/inc/ConvergenceTarget.hpp"
+
 // --- Utility Includes ---
 #include "packages/types/inc/types.hpp"
 #include "packages/stl_extension/inc/OptionalRef.hpp"
@@ -36,10 +39,17 @@ public:
         std::optional<std::size_t>  iterationCount      = {};
         std::optional<TScalar>      absoluteResidual    = {};
         std::optional<TScalar>      relativeResidual    = {};
+        TerminationReason           termination         = TerminationReason::Undefined;
     }; // struct Status
 
     StatusStream();
 
+    StatusStream(
+        ConvergenceTarget<TScalar> linearSystemTarget,
+        OptionalRef<std::ostream> rMaybeStream = {},
+        utils::Comparison<TScalar> scalarComparison = {});
+
+    /// @brief Compatibility overload accepting a status-style configuration.
     StatusStream(
         Status linearSystemConfiguration,
         OptionalRef<std::ostream> rMaybeStream = {},
@@ -55,10 +65,16 @@ public:
         StatusReportType reportType,
         Verbosity verbosity);
 
-    [[nodiscard]] Ref<const Status> linearSystemConfiguration() const;
+    [[nodiscard]] Ref<const ConvergenceTarget<TScalar>> linearSystemTarget() const;
 
     [[nodiscard]] Ref<const Status> linearSystemStatus() const;
 
+    void configureLinearSystem(ConvergenceTarget<TScalar> target);
+
+    /// @brief Compatibility shim mapping a status-style configuration to a target.
+    [[nodiscard]] Status linearSystemConfiguration() const;
+
+    /// @brief Compatibility shim mapping a status-style configuration to a target.
     void configureLinearSystem(Status configuration);
 
     void submitLinearSystemStatus(Status status);

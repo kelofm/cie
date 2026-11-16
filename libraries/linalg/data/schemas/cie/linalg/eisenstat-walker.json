@@ -1,0 +1,56 @@
+{
+    "$id" : "/cie/linalg/eisenstat-walker",
+    "description" : "Settings for an Eisenstat-Walker choice-2 forcing term used to control the target of a nested solver.",
+    "type" : "object",
+    "properties" : {
+        "type" : {
+            "const" : "eisenstat-walker"
+        },
+        "initial" : {
+            "type" : "number",
+            "minimum" : 0,
+            "maximum" : 1,
+            "default" : 0.5,
+            "description" : "Forcing term used for the first outer iteration."
+        },
+        "alpha" : {
+            "type" : "number",
+            "minimum" : 1,
+            "default" : 2,
+            "description" : "Exponent of the residual ratio."
+        },
+        "gamma" : {
+            "type" : "number",
+            "minimum" : 0,
+            "maximum" : 1,
+            "default" : 0.9,
+            "description" : "Scaling factor of the residual ratio."
+        },
+        "minimum" : {
+            "type" : "number",
+            "minimum" : 0,
+            "maximum" : 1,
+            "default" : 0.01,
+            "description" : "Lower bound of the forcing term."
+        },
+        "maximum" : {
+            "type" : "number",
+            "minimum" : 0,
+            "maximum" : 1,
+            "default" : 0.9,
+            "description" : "Upper bound of the forcing term."
+        },
+        "reference-scale" : {
+            "type" : "number",
+            "minimum" : 0,
+            "default" : 1,
+            "description" : "Scale applied to the parent residual when constructing the child target."
+        },
+        "safeguard" : {
+            "type" : "boolean",
+            "default" : true,
+            "description" : "Prevent the forcing term from shrinking too abruptly."
+        }
+    },
+    "required" : ["type"]
+}

@@ -212,7 +212,7 @@ fi
 
 # Generate with CMake
 if ! cmake                                                  \
-    "-H$scriptDir"                                          \
+    "-S$scriptDir"                                          \
     "-B$buildDir"                                           \
     "-DCMAKE_INSTALL_PREFIX:STRING=$installDir"             \
     "-G${generator}"                                        \

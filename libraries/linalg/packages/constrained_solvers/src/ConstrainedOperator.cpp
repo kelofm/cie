@@ -17,7 +17,7 @@ namespace cie::linalg {
 
 template <class T>
 struct ConstrainedStatusStream<T>::Impl {
-    typename ConstrainedStatusStream<T>::Status configuration;
+    ConvergenceTarget<T> target;
 
     typename ConstrainedStatusStream<T>::Status status;
 }; // struct ConstrainedStatusStream::Impl
@@ -26,11 +26,31 @@ struct ConstrainedStatusStream<T>::Impl {
 template <class T>
 ConstrainedStatusStream<T>::ConstrainedStatusStream()
     : ConstrainedStatusStream(
-        /*constraintConfiguration=*/Status(),
-        /*linearSystemConfiguration=*/Status(),
+        /*constraintTarget=*/ConvergenceTarget<T>(),
+        /*linearSystemTarget=*/ConvergenceTarget<T>(),
         /*rMabyeStream=*/{},
         /*scalarComparison=*/{})
 {}
+
+
+template <class T>
+ConstrainedStatusStream<T>::ConstrainedStatusStream(
+    ConvergenceTarget<T> constraintTarget,
+    ConvergenceTarget<T> linearSystemTarget,
+    OptionalRef<std::ostream> rMaybeStream,
+    utils::Comparison<T> scalarComparison)
+        :   StatusStream<T>(
+                linearSystemTarget,
+                rMaybeStream,
+                scalarComparison),
+            _pImpl(new Impl {
+                .target = constraintTarget,
+                .status = Status()})
+{}
+
+
+template <class T>
+ConstrainedStatusStream<T>::ConstrainedStatusStream(ConstrainedStatusStream&&) noexcept = default;
 
 
 template <class T>
@@ -39,18 +59,16 @@ ConstrainedStatusStream<T>::ConstrainedStatusStream(
     Status linearSystemConfiguration,
     OptionalRef<std::ostream> rMaybeStream,
     utils::Comparison<T> scalarComparison)
-        :   StatusStream<T>(
-                linearSystemConfiguration,
-                rMaybeStream,
-                scalarComparison),
-            _pImpl(new Impl {
-                .configuration = constraintConfiguration,
-                .status = Status()})
+        : ConstrainedStatusStream(
+            ConvergenceTarget<T> {
+                .absoluteResidual = constraintConfiguration.absoluteResidual,
+                .relativeResidual = constraintConfiguration.relativeResidual},
+            ConvergenceTarget<T> {
+                .absoluteResidual = linearSystemConfiguration.absoluteResidual,
+                .relativeResidual = linearSystemConfiguration.relativeResidual},
+            rMaybeStream,
+            scalarComparison)
 {}
-
-
-template <class T>
-ConstrainedStatusStream<T>::ConstrainedStatusStream(ConstrainedStatusStream&&) noexcept = default;
 
 
 template <class T>
@@ -69,23 +87,23 @@ void ConstrainedStatusStream<T>::report(
         CIE_BEGIN_EXCEPTION_TRACING
             Ref<std::ostream> rStream = this->stream();
 
-            const bool constraintsAbsoluteConverged = this->lessEqual(
+            const bool constraintsAbsoluteConverged = targetSatisfied(
                     this->constraintStatus().absoluteResidual,
-                    this->constraintConfiguration().absoluteResidual,
+                    this->constraintTarget().absoluteResidual,
                     this->scalarComparison());
-            const bool constraintsRelativeConverged = this->lessEqual(
+            const bool constraintsRelativeConverged = targetSatisfied(
                     this->constraintStatus().relativeResidual,
-                    this->constraintConfiguration().relativeResidual,
+                    this->constraintTarget().relativeResidual,
                     this->scalarComparison());
             const bool constraintsConverged = constraintsAbsoluteConverged || constraintsRelativeConverged;
 
-            const bool linearSystemAbsoluteConverged = this->lessEqual(
+            const bool linearSystemAbsoluteConverged = targetSatisfied(
                     this->linearSystemStatus().absoluteResidual,
-                    this->linearSystemConfiguration().absoluteResidual,
+                    this->linearSystemTarget().absoluteResidual,
                     this->scalarComparison());
-            const bool linearSystemRelativeConverged = this->lessEqual(
+            const bool linearSystemRelativeConverged = targetSatisfied(
                     this->linearSystemStatus().relativeResidual,
-                    this->linearSystemConfiguration().relativeResidual,
+                    this->linearSystemTarget().relativeResidual,
                     this->scalarComparison());
             const bool linearSystemConverged = linearSystemAbsoluteConverged || linearSystemRelativeConverged;
 
@@ -155,9 +173,9 @@ void ConstrainedStatusStream<T>::report(
 
 
 template <class T>
-Ref<const typename ConstrainedStatusStream<T>::Status>
-ConstrainedStatusStream<T>::constraintConfiguration() const {
-    return _pImpl->configuration;
+Ref<const ConvergenceTarget<T>>
+ConstrainedStatusStream<T>::constraintTarget() const {
+    return _pImpl->target;
 }
 
 
@@ -169,8 +187,25 @@ ConstrainedStatusStream<T>::constraintStatus() const {
 
 
 template <class T>
+void ConstrainedStatusStream<T>::configureConstraints(ConvergenceTarget<T> target) {
+    _pImpl->target = target;
+}
+
+
+template <class T>
+typename ConstrainedStatusStream<T>::Status ConstrainedStatusStream<T>::constraintConfiguration() const {
+    return Status {
+        .iterationCount = {},
+        .absoluteResidual = _pImpl->target.absoluteResidual,
+        .relativeResidual = _pImpl->target.relativeResidual};
+}
+
+
+template <class T>
 void ConstrainedStatusStream<T>::configureConstraints(Status configuration) {
-    _pImpl->configuration = configuration;
+    this->configureConstraints(ConvergenceTarget<T> {
+        .absoluteResidual = configuration.absoluteResidual,
+        .relativeResidual = configuration.relativeResidual});
 }
 
 
@@ -189,7 +224,9 @@ ConstrainedOperator<TSS,TIS>::ConstrainedOperator(
         :   _pScalarSpace(pScalarSpace),
             _pIndexSpace(pIndexSpace),
             _constraintGradients(constraintGradients),
-            _constraintGaps(constraintGaps)
+            _constraintGaps(constraintGaps),
+            _constraintTarget(),
+            _pLogger()
 {}
 
 

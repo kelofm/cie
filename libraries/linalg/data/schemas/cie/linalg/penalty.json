@@ -14,6 +14,14 @@
                     "minimum" : 0,
                     "default" : 1e4
                 },
+                "forcing-term" : {
+                    "oneOf" : [
+                        {"type" : "null"},
+                        {"$ref" : "/cie/linalg/eisenstat-walker"}
+                    ],
+                    "default" : null,
+                    "description" : "Optional forcing term controlling the target of the inner linear solver."
+                },
                 "linear-solver" : {"$ref" : "/cie/linalg/linear-solver"}
             }
         }

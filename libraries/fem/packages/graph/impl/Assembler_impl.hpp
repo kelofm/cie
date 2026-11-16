@@ -238,4 +238,23 @@ void Assembler::addContribution(
 }
 
 
+template <class TDiscretization>
+requires requires (Ref<const TDiscretization> rDiscretization,
+                   typename TDiscretization::CellIndex cell) {
+    rDiscretization.tree();
+    rDiscretization.getLocationMap(cell);
+}
+void Assembler::addTree(Ref<const TDiscretization> rDiscretization) {
+    CIE_BEGIN_EXCEPTION_TRACING
+        rDiscretization.tree().forEachLeaf(
+            [this, &rDiscretization] (typename TDiscretization::CellIndex cell) {
+                const auto dofs = rDiscretization.getLocationMap(cell);
+                this->addCell(
+                    VertexID(static_cast<std::size_t>(cell)),
+                    std::span<const std::size_t>(dofs.data(), dofs.size()));
+            });
+    CIE_END_EXCEPTION_TRACING
+}
+
+
 } // namespace cie::fem

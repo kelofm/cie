@@ -10,6 +10,8 @@
 #include "packages/logging/inc/LoggerSingleton.hpp"
 
 // --- STL Includes ---
+#include <algorithm>
+#include <cmath>
 #include <variant>
 #include <format>
 #include <optional>
@@ -36,6 +38,10 @@ struct EigenCG<T,I>::Impl {
     > solver;
 
     std::vector<T> buffer;
+
+    std::size_t maxIterations;
+
+    T relativeResidual;
 
     OptionalRef<mp::ThreadPoolBase> maybeThreads;
 
@@ -65,7 +71,6 @@ EigenCG<T,I>::EigenCG(
     OptionalRef<mp::ThreadPoolBase> rMaybeThreads)
         :   IterativeSolver<DefaultSpace<T>>(typename EigenCG::Status {
                 .iterationCount = static_cast<std::size_t>(maxIterations),
-                .absoluteResidual = T(-1),
                 .relativeResidual = relativeResidual}),
             _pImpl(new Impl) {
             typename Impl::EigenAdaptor lhsAdaptor(
@@ -100,14 +105,36 @@ EigenCG<T,I>::EigenCG(
                 std::visit(
                     [lhsAdaptor, maxIterations, relativeResidual] (auto& rSolver) {
                         rSolver.setMaxIterations(maxIterations);
-                        rSolver.setTolerance(relativeResidual);
+                        if (T(0) < relativeResidual)
+                            rSolver.setTolerance(relativeResidual);
                         rSolver.compute(lhsAdaptor);},
                     _pImpl->solver);
             CIE_END_EXCEPTION_TRACING
 
             _pImpl->buffer.resize(lhs.rowCount(), T(0));
+            _pImpl->maxIterations = static_cast<std::size_t>(maxIterations);
+            _pImpl->relativeResidual = relativeResidual;
             _pImpl->maybeThreads = rMaybeThreads;
             _pImpl->verbosity = verbosity;
+}
+
+
+template <class T, class I>
+EigenCG<T,I>::EigenCG(
+    CSRView<const T,const I> lhs,
+    Target target,
+    I maxIterations,
+    std::string_view preconditionerName,
+    Verbosity verbosity,
+    OptionalRef<mp::ThreadPoolBase> rMaybeThreads)
+        : EigenCG(
+            lhs,
+            maxIterations,
+            target.relativeResidual.value_or(T(0)),
+            preconditionerName,
+            verbosity,
+            rMaybeThreads) {
+                this->setTarget(target);
 }
 
 
@@ -125,51 +152,98 @@ void EigenCG<T,I>::product(
             using EigenSpan        = Eigen::Map<const Eigen::Matrix<T,Eigen::Dynamic,1>>;
             using EigenMutableSpan = Eigen::Map<Eigen::Matrix<T,Eigen::Dynamic,1>>;
 
+            const DefaultSpace<T> space(_pImpl->maybeThreads);
+            const T rhsNorm = std::sqrt(std::max(T(0), space.innerProduct(in, in)));
+
+            // A zero right hand side has a zero solution for nonsingular systems.
+            if (!(T(0) < rhsNorm)) {
+                if (inScale == static_cast<T>(0))
+                    space.fill(out, T(0));
+                else
+                    space.scale(out, inScale);
+
+                const Status status {
+                    .iterationCount = std::size_t(0),
+                    .absoluteResidual = T(0),
+                    .relativeResidual = T(0),
+                    .termination = TerminationReason::Exact};
+                this->updateStatus(status);
+                this->streamLogger()->report(
+                    StatusReportType::Termination,
+                    _pImpl->verbosity);
+                return;
+            }
+
+            const Target target = this->target();
+            const std::size_t maxIterations = this->iterationLimit().value_or(_pImpl->maxIterations);
+
+            // Translate the target to Eigen's relative residual convention (||r|| / ||b||).
+            std::optional<T> absoluteTarget;
+            if (target.absoluteResidual.has_value() && T(0) < target.absoluteResidual.value())
+                absoluteTarget = target.absoluteResidual.value();
+
+            if (target.relativeResidual.has_value() && T(0) < target.relativeResidual.value()) {
+                const T reference = target.referenceResidual.value_or(rhsNorm);
+                const T relativeAbsolute = target.relativeResidual.value() * reference;
+                absoluteTarget = absoluteTarget.has_value()
+                    ? std::max(absoluteTarget.value(), relativeAbsolute)
+                    : relativeAbsolute;
+            }
+
+            std::optional<T> maybeTolerance;
+            if (absoluteTarget.has_value() && T(0) < absoluteTarget.value())
+                maybeTolerance = absoluteTarget.value() / rhsNorm;
+
             EigenSpan inAdaptor(in.data(), in.size(), 1);
             EigenMutableSpan bufferAdaptor(_pImpl->buffer.data(), _pImpl->buffer.size(), 1);
             EigenMutableSpan outAdaptor(out.data(), out.size(), 1);
 
-            typename EigenCG::Status status {
+            Status status {
                 .iterationCount   = {},
                 .absoluteResidual = {},
-                .relativeResidual = 1};
+                .relativeResidual = T(1)};
             this->updateStatus(status);
             this->streamLogger()->report(
                 StatusReportType::Iteration,
                 _pImpl->verbosity);
 
-            if (inScale == static_cast<T>(0)) {
-                std::visit(
-                    [inAdaptor, &outAdaptor] (const auto& rSolver) {
-                        outAdaptor = rSolver.solve(inAdaptor);},
-                    _pImpl->solver);
-                DefaultSpace<T>(_pImpl->maybeThreads).scale(out, outScale);
-            } else {
-                DefaultSpace<T>(_pImpl->maybeThreads).scale(out, inScale);
-                std::visit(
-                    [inAdaptor, &bufferAdaptor] (const auto& rSolver) {
-                        bufferAdaptor = rSolver.solve(inAdaptor);},
-                    _pImpl->solver);
-                DefaultSpace<T>(_pImpl->maybeThreads).add(
-                    out,
-                    _pImpl->buffer,
-                    outScale);
-            }
-
-            this->updateStatus(status);
-            if (Verbosity::Termination <= _pImpl->verbosity) {
-                this->streamLogger()->report(
-                    StatusReportType::Iteration,
-                    _pImpl->verbosity);
-            }
-
+            std::size_t iterations = 0;
+            T error = 0;
             std::visit(
-                [&] (const auto& rSolver) {
-                    status = typename EigenCG::Status {
-                        .iterationCount   = static_cast<std::size_t>(rSolver.iterations()),
-                        .absoluteResidual = {},
-                        .relativeResidual = rSolver.error()};},
+                [&] (auto& rSolver) {
+                    rSolver.setMaxIterations(static_cast<I>(maxIterations));
+                    if (maybeTolerance.has_value())
+                        rSolver.setTolerance(maybeTolerance.value());
+                    else if (T(0) < _pImpl->relativeResidual)
+                        rSolver.setTolerance(_pImpl->relativeResidual);
+
+                    if (inScale == static_cast<T>(0)) {
+                        outAdaptor = rSolver.solve(inAdaptor);
+                        space.scale(out, outScale);
+                    } else {
+                        space.scale(out, inScale);
+                        bufferAdaptor = rSolver.solve(inAdaptor);
+                        space.add(out, _pImpl->buffer, outScale);
+                    }
+
+                    iterations = static_cast<std::size_t>(rSolver.iterations());
+                    error = rSolver.error();
+                },
                 _pImpl->solver);
+
+            const T absoluteResidual = error * rhsNorm;
+            const T reference = target.referenceResidual.value_or(rhsNorm);
+            status = Status {
+                .iterationCount = iterations,
+                .absoluteResidual = absoluteResidual,
+                .relativeResidual = relativeResidual(absoluteResidual, reference)};
+            status.termination = targetSatisfied(
+                status.absoluteResidual,
+                status.relativeResidual,
+                target,
+                this->streamLogger()->scalarComparison())
+                    ? TerminationReason::TargetReached
+                    : TerminationReason::IterationLimit;
 
             this->updateStatus(status);
             this->streamLogger()->report(

@@ -83,21 +83,32 @@ template <class T>
 typename DefaultSpace<T>::Value
 DefaultSpace<T>::innerProduct(ConstVectorView left, ConstVectorView right) const {
     if (_maybeThreads.has_value()) {
-        // Do a 2-stage reduction.
-        auto loop = mp::ParallelFor<std::size_t>(_maybeThreads.value())
-            .firstPrivate(static_cast<Value>(0));
+        // Deterministic 2-stage reduction:
+        //  1) split the range into fixed-size chunks independent of the thread count,
+        //  2) sum the chunk results in chunk order.
+        // This keeps the reduction order independent of the number of threads and of
+        // work-stealing/scheduling, at the cost of a small serial final reduction.
+        constexpr std::size_t chunkSize = 1024ul;
+        const std::size_t componentCount = this->size(left);
+        const std::size_t chunkCount = (componentCount + chunkSize - 1ul) / chunkSize;
+        std::vector<Value> partials(chunkCount, static_cast<Value>(0));
 
-        // Do the first stage in parallel.
-        loop.execute(
-            this->size(left),
-            [left, right] (std::size_t iComponent, Ref<Value> rSum) -> void {
-                rSum += left[iComponent] * right[iComponent];
-            });
+        mp::ParallelFor<std::size_t>(_maybeThreads.value())
+            .execute(
+                chunkCount,
+                [left, right, &partials, componentCount] (std::size_t iChunk) -> void {
+                    const std::size_t begin = iChunk * chunkSize;
+                    const std::size_t end = std::min(componentCount, begin + chunkSize);
+                    Value sum = static_cast<Value>(0);
+                    for (std::size_t iComponent=begin; iComponent<end; ++iComponent)
+                        sum += left[iComponent] * right[iComponent];
+                    partials[iChunk] = sum;
+                });
 
-        // Do the second stage in serial.
+        // Do the second stage in serial and in a fixed order.
         Value output = static_cast<Value>(0);
-        for (const auto& rThreadStorage : loop.getPool().getStorage())
-            output += std::get<0>(rThreadStorage.values());
+        for (const Value partial : partials)
+            output += partial;
         return output;
     } /*if _maybeThreads.has_value()*/ else {
         return std::inner_product(
