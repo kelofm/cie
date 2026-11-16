@@ -1,8 +1,6 @@
-#ifndef CIE_UTILS_CONTIGUOUS_TREE_HPP
-#define CIE_UTILS_CONTIGUOUS_TREE_HPP
+#pragma once
 
 // --- Utility Includes ---
-#include "packages/stl_extension/inc/DynamicArray.hpp"
 #include "packages/macros/inc/typedefs.hpp"
 #include "packages/compile_time/packages/concepts/inc/basic_concepts.hpp"
 #include "packages/compile_time/packages/concepts/inc/iterator_concepts.hpp"
@@ -21,18 +19,17 @@ namespace cie::concepts {
 /// @ingroup cieutils
 template <class T>
 concept ContiguousTreeNode
-= requires (T instance, const T constInstance)
-{
-    typename T::Index; // index type
-    T::ChildrenPerNode; // unsigned integer value
+= requires (T instance, const T constInstance) {
+    typename T::Index;                                                      ///< index type
+    T::ChildrenPerNode;                                                     ///< unsigned integer value
 
     {T::makeRoot()} -> std::same_as<T>;
-    {constInstance.isLeaf()} -> std::same_as<Bool>;
+    {constInstance.isLeaf()} -> std::same_as<bool>;
     {constInstance.getChildBegin()} -> std::same_as<typename T::Index>;
     {constInstance.getParentIndex()} -> std::same_as<typename T::Index>;
     {instance.unsetChildBegin()};
     {instance.setNull()};
-    {constInstance.isNull()} -> std::same_as<Bool>;
+    {constInstance.isNull()} -> std::same_as<bool>;
 }; // concept ContiguousTreeNode
 
 
@@ -44,10 +41,9 @@ namespace cie::utils {
 
 /// @ingroup cieutils
 template <concepts::ContiguousTreeNode TNode, concepts::Integer TIndex, class TParallelTag = tags::Serial>
-class ContiguousTree
-{
+class ContiguousTree {
 private:
-    using NodeContainer = DynamicArray<TNode>;
+    using NodeContainer = std::vector<TNode>;
 
     using IndexContainer = std::queue<TIndex>;
 
@@ -119,7 +115,7 @@ public:
 
     Size size() const noexcept;
 
-    Bool empty() const noexcept;
+    bool empty() const noexcept;
 
     const_iterator begin() const noexcept;
 
@@ -149,5 +145,3 @@ private:
 } // cie::utils
 
 #include "packages/trees/impl/ContiguousTree_impl.hpp"
-
-#endif

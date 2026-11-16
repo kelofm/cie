@@ -1,5 +1,4 @@
-#ifndef CIE_UTILS_CONTIGUOUS_TREE_IMPL_HPP
-#define CIE_UTILS_CONTIGUOUS_TREE_IMPL_HPP
+#pragma once
 
 // --- Utility Includes ---
 #include "packages/trees/inc/ContiguousTree.hpp"
@@ -17,43 +16,39 @@ namespace cie::utils {
 
 template <concepts::ContiguousTreeNode TNode, concepts::Integer TIndex, class TTag>
 ContiguousTree<TNode,TIndex,TTag>::ContiguousTree()
-    : _nodes(),
-      _availableIndices(),
-      _mutex()
-{
-    _nodes.emplace_back(TNode::makeRoot());
+    :   _nodes(),
+        _availableIndices(),
+        _mutex() {
+            _nodes.emplace_back(TNode::makeRoot());
 }
 
 
 template <concepts::ContiguousTreeNode TNode, concepts::Integer TIndex, class TTag>
 void
-ContiguousTree<TNode,TIndex,TTag>::erase(TIndex nodeIndex)
-{
+ContiguousTree<TNode,TIndex,TTag>::erase(TIndex nodeIndex) {
     CIE_BEGIN_EXCEPTION_TRACING
+        CIE_CHECK(nodeIndex, "Attempt to erase the root node")
+        CIE_OUT_OF_RANGE_CHECK(nodeIndex + ContiguousTree::ChildrenPerNode < _nodes.size())
+        CIE_DEBUG_CHECK((nodeIndex - 1) % ContiguousTree::ChildrenPerNode == 0, "Attempt to partly erase sibling nodes")
 
-    CIE_CHECK(nodeIndex, "Attempt to erase the root node")
-    CIE_OUT_OF_RANGE_CHECK(nodeIndex + ContiguousTree::ChildrenPerNode < _nodes.size())
-    CIE_DEBUG_CHECK((nodeIndex - 1) % ContiguousTree::ChildrenPerNode == 0, "Attempt to partly erase sibling nodes")
+        [[maybe_unused]] const auto lock = _mutex.makeScopedLock();
+        std::stack<TIndex,std::vector<TIndex>> indexStack;
+        indexStack.push(nodeIndex);
 
-    [[maybe_unused]] const auto lock = _mutex.makeScopedLock();
-    std::stack<TIndex,std::vector<TIndex>> indexStack;
-    indexStack.push(nodeIndex);
+        while (!indexStack.empty()) {
+            const auto iNode = indexStack.top();
+            indexStack.pop();
 
-    while (!indexStack.empty()) {
-        const auto iNode = indexStack.top();
-        indexStack.pop();
-
-        for (unsigned iSibling=0; iSibling<ContiguousTree::ChildrenPerNode; ++iSibling) {
-            Ref<TNode> rNode = this->_nodes[iNode + iSibling];
-            if (!rNode.isLeaf()) {
-                indexStack.push(rNode.getChildBegin());
+            for (unsigned iSibling=0; iSibling<ContiguousTree::ChildrenPerNode; ++iSibling) {
+                Ref<TNode> rNode = this->_nodes[iNode + iSibling];
+                if (!rNode.isLeaf()) {
+                    indexStack.push(rNode.getChildBegin());
+                }
+                rNode.setNull();
             }
-            rNode.setNull();
+
+            _availableIndices.push(iNode);
         }
-
-        _availableIndices.push(iNode);
-    }
-
     CIE_END_EXCEPTION_TRACING
 }
 
@@ -236,6 +231,3 @@ ContiguousTree<TNode,TIndex,TTag>::end() noexcept
 
 
 } // namespace cie::utils
-
-
-#endif
