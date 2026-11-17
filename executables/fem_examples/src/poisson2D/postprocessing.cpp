@@ -137,8 +137,7 @@ void postprocess(
     Ref<const BVH> rBVH,
     std::span<const BoundarySegment> boundarySegments,
     Ref<const Assembler> rAssembler,
-    Ref<const cie::io::JSONObject> rConfiguration,
-    Ref<mp::ThreadPoolBase> rThreads) {
+    Ref<const cie::io::JSONObject> rConfiguration) {
         CIE_BEGIN_EXCEPTION_TRACING
             // Compute the residual.
             std::vector<Scalar> residual(rhs.begin(), rhs.end());
@@ -314,7 +313,6 @@ void postprocess(
                     auto logBlock = utils::LoggerSingleton::get().newBlock("scatter");
 
                     // Parse configuration.
-                    const auto localConfig = rConfiguration["discretization"]["postprocessing"];
                     std::array<std::size_t,Dimension> scatterResolution;
 
                     {
@@ -348,30 +346,20 @@ void postprocess(
                         scatterResolution.end(),
                         1ul,
                         std::multiplies<std::size_t>());
-                    std::vector<unsigned> cellIDs(sampleCount);
                     std::vector<Scalar> sampleCoordinates(sampleCount * Dimension);
 
-                    mp::ParallelFor<std::size_t>(rThreads).execute(
-                        sampleCount,
-                        [&](const std::size_t iSample) -> void {
-                                const std::size_t iSampleY = iSample / scatterResolution[0];
-                                const std::size_t iSampleX = iSample - iSampleY * scatterResolution[0];
-                                const auto physicalCoordinates = Kernel<Dimension,Scalar>::cast<PhysicalCoordinate<Scalar>>(std::span<Scalar,Dimension> {
-                                    sampleCoordinates.data() + iSample * Dimension,
-                                    Dimension});
-                                physicalCoordinates[0] = meshBase[0] + iSampleX * postprocessDelta[0];
-                                physicalCoordinates[1] = meshBase[1] + iSampleY * postprocessDelta[1];
-
-                                // Find which cell the point lies in.
-                                const auto iMaybeCellData = rBVH.makeView().find(
-                                    Kernel<Dimension,Scalar>::decay(physicalCoordinates),
-                                    std::span<const Cell>(rMesh.data().cells()));
-
-                                if (iMaybeCellData != rMesh.data().cells().size()) {
-                                    Ref<const Cell> rCell = rMesh.data().cells()[iMaybeCellData];
-                                    cellIDs[iSample] = rCell.id();
-                                }
-                        });
+                    // Sample the bounding box on a regular grid. The cell
+                    // containing each sample is resolved by the scatter
+                    // postprocessor, which needs the cell's ansatz anyway.
+                    for (std::size_t iSample=0ul; iSample<sampleCount; ++iSample) {
+                        const std::size_t iSampleY = iSample / scatterResolution[0];
+                        const std::size_t iSampleX = iSample - iSampleY * scatterResolution[0];
+                        const auto physicalCoordinates = Kernel<Dimension,Scalar>::cast<PhysicalCoordinate<Scalar>>(std::span<Scalar,Dimension> {
+                            sampleCoordinates.data() + iSample * Dimension,
+                            Dimension});
+                        physicalCoordinates[0] = meshBase[0] + iSampleX * postprocessDelta[0];
+                        physicalCoordinates[1] = meshBase[1] + iSampleY * postprocessDelta[1];
+                    }
 
                     io.writePointCloud<Scalar,Dimension>(
                         "scatter",

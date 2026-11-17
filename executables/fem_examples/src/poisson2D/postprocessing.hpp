@@ -21,8 +21,7 @@ void postprocess(
     Ref<const BVH> rBVH,
     std::span<const BoundarySegment> boundarySegments,
     Ref<const Assembler> rAssembler,
-    Ref<const cie::io::JSONObject> rConfiguration,
-    Ref<mp::ThreadPoolBase> rThreads);
+    Ref<const cie::io::JSONObject> rConfiguration);
 
 
 } // namespace cie::fem

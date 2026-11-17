@@ -261,8 +261,7 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
             bvh,
             boundarySegments,
             assembler,
-            rConfiguration,
-            threads);
+            rConfiguration);
     }
 
     return 0;
