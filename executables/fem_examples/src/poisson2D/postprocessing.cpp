@@ -29,6 +29,55 @@ void sumComponents(
 }
 
 
+namespace {
+
+
+/// @brief Map the ansatz orders of the cells' local DoFs to the global DoFs.
+std::vector<std::uint8_t> makeDoFOrders(
+    Ref<const Mesh> rMesh,
+    Ref<const Assembler> rAssembler,
+    std::span<const std::uint8_t> ansatzOrders) {
+        std::vector<std::uint8_t> dofOrders(rAssembler.dofCount(), std::uint8_t(0));
+        for (Ref<const Cell> rCell : rMesh.data().cells()) {
+            const auto doFs = rAssembler[rCell.id()];
+            CIE_CHECK(
+                doFs.size() == ansatzOrders.size(),
+                "inconsistent number of ansatz functions per cell")
+            for (std::size_t iAnsatz=0ul; iAnsatz<ansatzOrders.size(); ++iAnsatz) {
+                Ref<std::uint8_t> rOrder = dofOrders[doFs[iAnsatz]];
+                CIE_CHECK(
+                    rOrder == 0 || rOrder == ansatzOrders[iAnsatz],
+                    "inconsistent ansatz order for a shared degree of freedom")
+                rOrder = ansatzOrders[iAnsatz];
+            } // for iAnsatz
+        } // for rCell
+        return dofOrders;
+}
+
+
+/// @brief Split a field into one component per requested ansatz order.
+/// @details Components are interleaved per DoF (`orderCount * iDoF + iOrder`),
+///          which is the layout expected by the cell-based field writer.
+std::vector<Scalar> splitFieldComponents(
+    std::span<const Scalar> fieldValues,
+    std::span<const std::uint8_t> dofOrders,
+    std::span<const std::uint8_t> requestedOrders) {
+        CIE_CHECK(
+            fieldValues.size() == dofOrders.size(),
+            "inconsistent field and DoF count")
+        const std::size_t orderCount = requestedOrders.size();
+        std::vector<Scalar> components(fieldValues.size() * orderCount, Scalar(0));
+        for (std::size_t iDoF=0ul; iDoF<fieldValues.size(); ++iDoF)
+            for (std::size_t iOrder=0ul; iOrder<orderCount; ++iOrder)
+                if (dofOrders[iDoF] == requestedOrders[iOrder])
+                    components[orderCount * iDoF + iOrder] = fieldValues[iDoF];
+        return components;
+}
+
+
+} // unnamed namespace
+
+
 void scatter(
     Ref<cie::io::VTKHDF::Output> rIO,
     std::string_view groupName,
@@ -41,7 +90,8 @@ void scatter(
     Ref<const BVH> rBVH,
     Ref<const Assembler> rAssembler,
     bool writeComponents,
-    Scalar nanReplacement) {
+    Scalar nanReplacement,
+    Ref<mp::ThreadPoolBase> rThreads) {
         CIE_BEGIN_EXCEPTION_TRACING
             // Select polynomial components to collect.
             std::vector<std::uint8_t> ansatzOrders(intPow(polynomialOrder + 1, Dimension));
@@ -92,7 +142,8 @@ void scatter(
                 1,
                 ansatzOrders,
                 requestedOrders,
-                output);
+                output,
+                rThreads);
 
             for (std::size_t iField=0ul; iField<fieldCoefficients.size(); ++iField) {
                 std::string fieldName = fieldCoefficients[iField].first;
@@ -133,11 +184,13 @@ void postprocess(
     linalg::CSRView<Scalar,int> lhs,
     std::span<const Scalar> solution,
     std::span<const Scalar> rhs,
+    std::span<const Scalar> load,
     Ref<const Mesh> rMesh,
     Ref<const BVH> rBVH,
     std::span<const BoundarySegment> boundarySegments,
     Ref<const Assembler> rAssembler,
-    Ref<const cie::io::JSONObject> rConfiguration) {
+    Ref<const cie::io::JSONObject> rConfiguration,
+    Ref<mp::ThreadPoolBase> rThreads) {
         CIE_BEGIN_EXCEPTION_TRACING
             // Compute the residual.
             std::vector<Scalar> residual(rhs.begin(), rhs.end());
@@ -187,9 +240,38 @@ void postprocess(
                     if (discretizationConfig["state"].as<bool>())
                         fieldCoefficients.emplace_back("state", solution);
                     if (discretizationConfig["load"].as<bool>())
-                        fieldCoefficients.emplace_back("load", rhs);
+                        fieldCoefficients.emplace_back("load", load);
                     if (discretizationConfig["residual"].as<bool>())
                         fieldCoefficients.emplace_back("residual", residual);
+
+                    // Per-order components, mirroring the scatter output.
+                    if (discretizationConfig["write-components"].as<bool>()) {
+                        const auto dofOrders = makeDoFOrders(
+                            rMesh,
+                            rAssembler,
+                            ansatzOrders);
+                        std::vector<std::vector<Scalar>> componentStorage;
+                        componentStorage.reserve(fieldCoefficients.size());
+                        for (const auto& rField : fieldCoefficients)
+                            componentStorage.push_back(splitFieldComponents(
+                                rField.second,
+                                dofOrders,
+                                requestedOrders));
+
+                        std::vector<std::pair<std::string,std::span<const Scalar>>> componentFields;
+                        componentFields.reserve(componentStorage.size());
+                        for (std::size_t iField=0ul; iField<componentStorage.size(); ++iField)
+                            componentFields.emplace_back(
+                                fieldCoefficients[iField].first + "-components",
+                                componentStorage[iField]);
+
+                        io.writeFieldVariables<Scalar>(
+                            "cells",
+                            rMesh,
+                            rMesh.data().cells(),
+                            rAssembler,
+                            componentFields);
+                    } // if write-components
 
                     io.writeFieldVariables<Scalar>(
                         "cells",
@@ -243,7 +325,7 @@ void postprocess(
                     if (domainConfig["postprocessing"]["state"].as<bool>())
                         fieldCoefficients.emplace_back("state", solution);
                     if (domainConfig["postprocessing"]["load"].as<bool>())
-                        fieldCoefficients.emplace_back("load", rhs);
+                        fieldCoefficients.emplace_back("load", load);
                     if (domainConfig["postprocessing"]["residual"].as<bool>())
                         fieldCoefficients.emplace_back("residual", residual);
 
@@ -258,7 +340,8 @@ void postprocess(
                         domainConfig["postprocessing"]["write-components"].as<bool>(),
                         domainConfig["postprocessing"]["replace-nans"].is<std::nullptr_t>()
                             ? std::numeric_limits<Scalar>::quiet_NaN()
-                            : domainConfig["postprocessing"]["replace-nans"].as<double>());
+                            : domainConfig["postprocessing"]["replace-nans"].as<double>(),
+                        rThreads);
                 } // for rDomain, rTriangles in rMesh.data().domainTriangles()
 
                 // Write dirichlet constraints.
@@ -291,7 +374,7 @@ void postprocess(
                     if (constraintConfig["state"].as<bool>())
                         fieldCoefficients.emplace_back("state", solution);
                     if (constraintConfig["load"].as<bool>())
-                        fieldCoefficients.emplace_back("load", rhs);
+                        fieldCoefficients.emplace_back("load", load);
                     if (constraintConfig["residual"].as<bool>())
                         fieldCoefficients.emplace_back("residual", residual);
                     scatter(
@@ -305,7 +388,8 @@ void postprocess(
                         constraintConfig["write-components"].as<bool>(),
                         constraintConfig["replace-nans"].is<std::nullptr_t>()
                             ? std::numeric_limits<Scalar>::quiet_NaN()
-                            : constraintConfig["replace-nans"].as<double>());
+                            : constraintConfig["replace-nans"].as<double>(),
+                        rThreads);
                 }
 
                 // Pointwise sampling.
@@ -369,7 +453,7 @@ void postprocess(
                     if (discretizationConfig["state"].as<bool>())
                         fieldCoefficients.emplace_back("state", solution);
                     if (discretizationConfig["load"].as<bool>())
-                        fieldCoefficients.emplace_back("load", rhs);
+                        fieldCoefficients.emplace_back("load", load);
                     if (discretizationConfig["residual"].as<bool>())
                         fieldCoefficients.emplace_back("residual", residual);
                     scatter(
@@ -383,7 +467,8 @@ void postprocess(
                         discretizationConfig["write-components"].as<bool>(),
                         discretizationConfig["replace-nans"].is<std::nullptr_t>()
                             ? std::numeric_limits<Scalar>::quiet_NaN()
-                            : discretizationConfig["replace-nans"].as<double>());
+                            : discretizationConfig["replace-nans"].as<double>(),
+                        rThreads);
                 }
             }
         CIE_END_EXCEPTION_TRACING

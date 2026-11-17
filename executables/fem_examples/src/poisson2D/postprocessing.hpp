@@ -17,11 +17,13 @@ void postprocess(
     linalg::CSRView<Scalar,int> lhs,
     std::span<const Scalar> solution,
     std::span<const Scalar> rhs,
+    std::span<const Scalar> load,
     Ref<const Mesh> rMesh,
     Ref<const BVH> rBVH,
     std::span<const BoundarySegment> boundarySegments,
     Ref<const Assembler> rAssembler,
-    Ref<const cie::io::JSONObject> rConfiguration);
+    Ref<const cie::io::JSONObject> rConfiguration,
+    Ref<mp::ThreadPoolBase> rThreads);
 
 
 } // namespace cie::fem

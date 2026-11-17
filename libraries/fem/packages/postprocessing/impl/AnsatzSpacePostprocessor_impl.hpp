@@ -3,6 +3,9 @@
 // --- FEM Includes ---
 #include "packages/postprocessing/inc/AnsatzSpacePostprocessor.hpp"
 
+// --- Utility Includes ---
+#include "packages/concurrency/inc/ParallelFor.hpp"
+
 // --- STL Includes ---
 #include <limits>
 
@@ -81,7 +84,8 @@ void AnsatzSpacePostprocessor<TA,PhysicalDimension>::interpolate(
     std::uint8_t fieldComponentCount,
     std::span<const std::uint8_t> dofOrders,
     std::span<const std::uint8_t> outputOrders,
-    std::span<const std::span<Value>> out) {
+    std::span<const std::span<Value>> out,
+    OptionalRef<mp::ThreadPoolBase> rMaybeThreads) {
         CIE_CHECK(
             physicalPoints.size() % PhysicalDimension == 0,
             std::format(
@@ -206,14 +210,45 @@ void AnsatzSpacePostprocessor<TA,PhysicalDimension>::interpolate(
                 ansatzValueBuffer,
                 ansatzBuffer;
             std::vector<std::size_t> dofIndexBuffer;
-            for (std::size_t iPoint=0ul; iPoint<pointCount; ++iPoint) {
-                kernel(
-                    iPoint,
-                    outputBuffer,
-                    dofIndexBuffer,
-                    ansatzValueBuffer,
-                    ansatzBuffer);
-            } // for iPoint
+            if (!rMaybeThreads.has_value()) {
+                for (std::size_t iPoint=0ul; iPoint<pointCount; ++iPoint) {
+                    kernel(
+                        iPoint,
+                        outputBuffer,
+                        dofIndexBuffer,
+                        ansatzValueBuffer,
+                        ansatzBuffer);
+                } // for iPoint
+            } else {
+                // The samples are independent, so the output does not depend on
+                // how the range is partitioned. Every thread owns its scratch
+                // buffers, and 16 partitions per thread keep the workers busy
+                // even when the platform schedules them unevenly.
+                Ref<mp::ThreadPoolBase> rThreads = rMaybeThreads.value();
+                mp::ParallelFor<std::size_t>(rThreads)
+                    .firstPrivate(
+                        std::vector<Value>(fieldComponentCount * outputOrders.size()),
+                        std::vector<std::size_t>(),
+                        std::vector<Value>(),
+                        std::vector<Value>())
+                    .execute(
+                        mp::DynamicIndexPartitionFactory(
+                            {0ul, pointCount, 1},
+                            0x10 * rThreads.size()),
+                        [&kernel] (
+                            std::size_t iPoint,
+                            Ref<std::vector<Value>> rOutputBuffer,
+                            Ref<std::vector<std::size_t>> rDoFIndexBuffer,
+                            Ref<std::vector<Value>> rAnsatzValueBuffer,
+                            Ref<std::vector<Value>> rAnsatzBuffer) -> void {
+                                kernel(
+                                    iPoint,
+                                    rOutputBuffer,
+                                    rDoFIndexBuffer,
+                                    rAnsatzValueBuffer,
+                                    rAnsatzBuffer);
+                        });
+            } // if rMaybeThreads
         CIE_END_EXCEPTION_TRACING
 }
 

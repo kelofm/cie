@@ -233,6 +233,12 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
         constraintColumnIndices,
         constraintEntries);
 
+    // The unconstrained system has no volumetric or Neumann loads, so its
+    // right-hand side stays empty: all loading enters through the Dirichlet
+    // constraints. The assembled constraint right-hand side (the consistent
+    // nodal loads of the prescribed boundary values) is reported as the load.
+    std::span<const Scalar> load(constraintGaps);
+
     // Solve the linear system.
     DynamicArray<Scalar> solution(rhs.size());
 
@@ -257,11 +263,13 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
             lhs,
             solution,
             rhs,
+            load,
             mesh,
             bvh,
             boundarySegments,
             assembler,
-            rConfiguration);
+            rConfiguration,
+            threads);
     }
 
     return 0;
