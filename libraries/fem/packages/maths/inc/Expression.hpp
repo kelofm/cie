@@ -1,26 +1,24 @@
 #pragma once
 
-
 /// @defgroup fem Finite Element Library
-
 
 // --- Utility Includes ---
 #include "packages/types/inc/types.hpp"
 #include "packages/compile_time/packages/concepts/inc/basic_concepts.hpp"
 #include "packages/io/inc/Traits.hpp"
-#include "packages/maths/inc/HyperSlab.hpp"
+#include "packages/maths/inc/BasisMask.hpp"
 #include "packages/types/inc/Dummy.hpp"
 
 // --- STL Includes ---
-#include <utility> // declval
-#include <concepts> // same_as
-#include <span> // span
-#include <memory> // shared_ptr
+#include <array>       // array
+#include <utility>     // declval
+#include <concepts>    // same_as
+#include <span>        // span
+#include <memory>      // shared_ptr
+#include <tuple>       // tuple_size
 #include <type_traits> // std::remove_cvref_t
 
-
 namespace cie::fem::maths {
-
 
 /// @brief General static interface for classes doing numerics.
 /// @details A class satisfying @p Expression models a multivariate vector function
@@ -56,8 +54,8 @@ namespace cie::fem::maths {
 /// @see cie::fem::maths::StaticExpression
 /// @ingroup fem
 template <class T>
-concept Expression
-= requires (std::remove_cvref_t<T> instance, const std::remove_cvref_t<T> constInstance) {
+concept Expression = requires(std::remove_cvref_t<T> instance,
+                              const std::remove_cvref_t<T> constInstance) {
     /// @brief Value type to perform numerical operations on (eg: @p double).
     typename std::remove_cvref_t<T>::Value;
 
@@ -71,13 +69,13 @@ concept Expression
     typename std::remove_cvref_t<T>::BufferSpan;
 
     /// @brief An instantiation of the template with another allocator type.
-    typename std::remove_cvref_t<T>::template Rebind<std::allocator,std::byte>;
+    typename std::remove_cvref_t<T>::template Rebind<std::allocator, std::byte>;
 
     /// @brief Require a size function indicating the number of scalar components returned by @p evaluate.
-    {constInstance.size()} -> concepts::UnsignedInteger;
+    { constInstance.size() } -> concepts::UnsignedInteger;
 
     /// @brief Require a function indicating the size of the buffer in bytes.
-    {constInstance.bufferSize()} -> concepts::UnsignedInteger;
+    { constInstance.bufferSize() } -> concepts::UnsignedInteger;
 
     /// @details Require the evaluation through the following signature:
     ///          @code
@@ -91,50 +89,78 @@ concept Expression
     } -> std::same_as<void>;
 }; // concept Expression
 
-
-/// @brief Interface for @ref Expression "expressions" sliceable with @ref HyperSlab "hyperslabs".
-/// @details Slicing specifically refers to selecting subsets of the @ref AnsatzSpace "ansatz space".
-///          @p InContext contains one input hyperslab per ansatz-space operand, while @p OutContext
-///          describes the corresponding output range. @p outContext maps an input-context tuple
-///          to that output hyperslab; the input and output dimensions need not match.
+/// @brief Concept for arrays of @ref BasisMask "basis masks".
 /// @ingroup fem
 template <class T>
-concept SliceableExpression
-=  maths::Expression<T>
-&& HyperSlabArrayLike<typename std::remove_cvref_t<T>::InContext>
-&& HyperSlabLike<typename std::remove_cvref_t<T>::OutContext>
-&& requires (
-    Ref<const T> t,
-    Ref<const typename std::remove_cvref_t<T>::InContext> rInContext) {
-        {std::remove_cvref_t<T>::ParametricDimension};
-        {t.size(rInContext)}          -> concepts::UnsignedInteger;
-        {t.bufferSize(rInContext)}    -> concepts::UnsignedInteger;
-        {t.contextBounds()}           -> std::same_as<std::array<typename std::remove_cvref_t<T>::Context::Value,std::remove_cvref_t<T>::Context::Dimension>>;
-        {t.outContext(rInContext)}    -> std::same_as<typename std::remove_cvref_t<T>::OutContext>;
+concept BasisMaskArrayLike =
+    requires {
+        typename std::remove_cvref_t<T>::value_type;
+        typename std::tuple_size<std::remove_cvref_t<T>>::type;
+    } && BasisMaskLike<typename std::remove_cvref_t<T>::value_type> &&
+    (std::tuple_size_v<std::remove_cvref_t<T>> > 0ul) &&
+    std::is_same_v<std::remove_cvref_t<T>,
+                   std::array<typename std::remove_cvref_t<T>::value_type,
+                              std::tuple_size_v<std::remove_cvref_t<T>>>>;
 
-        {t.evaluate(
-            std::declval<typename std::remove_cvref_t<T>::ConstSpan>(),
-            std::declval<typename std::remove_cvref_t<T>::Span>(),
-            std::declval<typename std::remove_cvref_t<T>::BufferSpan>(),
-            rInContext)}              -> std::same_as<void>;
-}; // concept SliceableExpression
+/// @brief Interface for @ref Expression "expressions" sliceable with @ref BasisMask "basis masks".
+/// @details Slicing specifically refers to selecting subsets of the @ref AnsatzSpace "ansatz space".
+///          @p InContext contains one basis mask per ansatz-space operand, while @p OutContext
+///          describes the corresponding output mask. @p outContext maps an input-context tuple
+///          to that output mask; the input and output dimensions need not match. The output
+///          mask is a non-owning view into the first argument of @ref BasisMaskArena and is
+///          valid until that arena is reset or grows.
+/// @ingroup fem
+template <class T>
+concept SliceableExpression =
+    maths::Expression<T> &&
+    BasisMaskLike<typename std::remove_cvref_t<T>::Context> &&
+    BasisMaskArrayLike<typename std::remove_cvref_t<T>::InContext> &&
+    BasisMaskLike<typename std::remove_cvref_t<T>::OutContext> &&
+    requires(Ref<const T> t,
+             Ref<const typename std::remove_cvref_t<T>::InContext> rInContext,
+             Ref<BasisMaskArena> rArena) {
+        { std::remove_cvref_t<T>::ParametricDimension };
+        { t.size(rInContext) } -> concepts::UnsignedInteger;
+        { t.bufferSize(rInContext) } -> concepts::UnsignedInteger;
+        {
+            t.contextBounds()
+        } -> std::same_as<
+            std::array<typename std::remove_cvref_t<T>::Context::Value,
+                       std::remove_cvref_t<T>::Context::Dimension>>;
+        {
+            t.outContext(rInContext, rArena)
+        } -> std::same_as<typename std::remove_cvref_t<T>::OutContext>;
 
+        {
+            t.evaluate(
+                std::declval<typename std::remove_cvref_t<T>::ConstSpan>(),
+                std::declval<typename std::remove_cvref_t<T>::Span>(),
+                std::declval<typename std::remove_cvref_t<T>::BufferSpan>(),
+                rInContext)
+        } -> std::same_as<void>;
+    }; // concept SliceableExpression
 
 /// @brief Static interface for @ref Expression "expressions" with static memory requirements.
-/// @details A static expression must know its output size and buffer size at compile time. If
-///          the expression is also @ref SliceableExpression "sliceable", it must also know its
-///          sliced size and sliced buffer size at compile time.
+/// @details A static expression must know its unsliced output size and buffer size at compile
+///          time. If the expression is also @ref SliceableExpression "sliceable", it must expose
+///          static queries for its sliced size and sliced buffer size. Those queries take a
+///          @ref BasisMask and are therefore only evaluated at runtime.
 /// @ingroup fem
 template <class T>
-concept StaticExpression
-=  Expression<T> && requires () {
-    {std::remove_cvref_t<T>::size()} -> std::same_as<unsigned>;
-    {std::remove_cvref_t<T>::bufferSize()} -> std::same_as<unsigned>;}
-&& (!SliceableExpression<T> || requires () {
-    {std::remove_cvref_t<T>::size(std::declval<typename std::remove_cvref_t<T>::InContext>())} -> std::same_as<unsigned>;
-    {std::remove_cvref_t<T>::bufferSize(std::declval<typename std::remove_cvref_t<T>::InContext>())} -> std::same_as<unsigned>;
-}); // concept StaticExpression
-
+concept StaticExpression =
+    Expression<T> && requires() {
+        { std::remove_cvref_t<T>::size() } -> std::same_as<unsigned>;
+        { std::remove_cvref_t<T>::bufferSize() } -> std::same_as<unsigned>;
+    } && (!SliceableExpression<T> || requires() {
+        {
+            std::remove_cvref_t<T>::size(
+                std::declval<typename std::remove_cvref_t<T>::InContext>())
+        } -> std::same_as<unsigned>;
+        {
+            std::remove_cvref_t<T>::bufferSize(
+                std::declval<typename std::remove_cvref_t<T>::InContext>())
+        } -> std::same_as<unsigned>;
+    }); // concept StaticExpression
 
 /// @brief Utility class allowing the static query of @ref "Expression" expression sizes.
 /// @details The functions of this class return meaningful sizes only if @p T satisfies
@@ -142,41 +168,47 @@ concept StaticExpression
 ///          making parts of the code cleaner that combine static and non-static implementations
 ///          within the same body.
 /// @ingroup fem
-template <class T>
-struct StaticExpressionSize {
-private:
-    template <class TT>
-    struct ContextOrDefault {
+template <class T> struct StaticExpressionSize {
+    private:
+    template <class TT> struct ContextOrDefault {
         using Value = Dummy;
     }; // struct ContextOrDefault
 
-    template <SliceableExpression TT>
-    struct ContextOrDefault<TT> {
+    template <SliceableExpression TT> struct ContextOrDefault<TT> {
         using Value = typename TT::InContext;
     }; // struct ContextOrDefault<SliceableExpression>
 
-public:
+    public:
     static constexpr unsigned size() noexcept {
-        if constexpr (StaticExpression<T>) return T::size();
-        else return 0u;
+        if constexpr (StaticExpression<T>)
+            return T::size();
+        else
+            return 0u;
     }
 
     static constexpr unsigned bufferSize() noexcept {
-        if constexpr (StaticExpression<T>) return T::bufferSize();
-        else return 0u;
+        if constexpr (StaticExpression<T>)
+            return T::bufferSize();
+        else
+            return 0u;
     }
 
-    static constexpr unsigned size(Ref<const typename ContextOrDefault<T>::Value> rContext) noexcept {
-        if constexpr (StaticExpression<T>) return T::size(rContext);
-        else return 0u;
+    static constexpr unsigned
+    size(Ref<const typename ContextOrDefault<T>::Value> rContext) noexcept {
+        if constexpr (StaticExpression<T>)
+            return T::size(rContext);
+        else
+            return 0u;
     }
 
-    static constexpr unsigned bufferSize(Ref<const typename ContextOrDefault<T>::Value> rContext) noexcept {
-        if constexpr (StaticExpression<T>) return T::bufferSize(rContext);
-        else return 0u;
+    static constexpr unsigned bufferSize(
+        Ref<const typename ContextOrDefault<T>::Value> rContext) noexcept {
+        if constexpr (StaticExpression<T>)
+            return T::bufferSize(rContext);
+        else
+            return 0u;
     }
 };
-
 
 /// @brief Static interface for the derivatives of spatial transformations between different spaces of identical dimensions.
 /// @details On top of the requirements defined by @ref cie::fem::maths::Expression "Expression", @p JacobianExpression
@@ -189,16 +221,15 @@ public:
 /// @see cie::fem::maths::SpatialTransform
 /// @ingroup fem
 template <class T>
-concept JacobianExpression
-= StaticExpression<T> && requires (const std::remove_cvref_t<T> constInstance) {
-    {
-        constInstance.evaluateDeterminant(
-            typename std::remove_cvref_t<T>::ConstSpan(),
-            typename std::remove_cvref_t<T>::BufferSpan())
-    } -> std::same_as<typename std::remove_cvref_t<T>::Value>;
-}; // concept JacobianExpression
-
-
+concept JacobianExpression =
+    StaticExpression<T> &&
+    requires(const std::remove_cvref_t<T> constInstance) {
+        {
+            constInstance.evaluateDeterminant(
+                typename std::remove_cvref_t<T>::ConstSpan(),
+                typename std::remove_cvref_t<T>::BufferSpan())
+        } -> std::same_as<typename std::remove_cvref_t<T>::Value>;
+    }; // concept JacobianExpression
 
 /// @brief Static interface for spatial transformations between different spaces of identical dimensions.
 /// @details On top of the requirements defined by @ref cie::fem::maths::Expression "Expression",
@@ -229,26 +260,26 @@ concept JacobianExpression
 ///          - @ref cie::fem::maths::ProjectiveTransform "ProjectiveTransform"
 /// @ingroup fem
 template <class T>
-concept SpatialTransform
-=  StaticExpression<T>
-&& concepts::Integer<std::remove_cvref_t<decltype(std::remove_cvref_t<T>::ParametricDimension)>>
-&& concepts::Integer<std::remove_cvref_t<decltype(std::remove_cvref_t<T>::PhysicalDimension)>>
-&& requires (const std::remove_cvref_t<T> constInstance) {
-    /// @details Require a derivative factory. The derivative type need not be a @p SpatialTransform,
-    ///          but it must satisfy @ref JacobianExpression that is used for computing
-    ///          @ref IntegrandTransform "transformed integrals" (they require the Jacobian's determinant).
-    {constInstance.makeDerivative()} -> JacobianExpression;
+concept SpatialTransform =
+    StaticExpression<T> &&
+    concepts::Integer<std::remove_cvref_t<
+        decltype(std::remove_cvref_t<T>::ParametricDimension)>> &&
+    concepts::Integer<std::remove_cvref_t<
+        decltype(std::remove_cvref_t<T>::PhysicalDimension)>> &&
+    requires(const std::remove_cvref_t<T> constInstance) {
+        /// @details Require a derivative factory. The derivative type need not be a @p SpatialTransform,
+        ///          but it must satisfy @ref JacobianExpression that is used for computing
+        ///          @ref IntegrandTransform "transformed integrals" (they require the Jacobian's determinant).
+        { constInstance.makeDerivative() } -> JacobianExpression;
 
-    /// @details Require an inverse factory. The inverse must also be a @p SpatialTransform, but this
-    ///          requirement sadly cannot be encoded recursively in C++.
-    {constInstance.makeInverse()} -> Expression;
-}; // concept SpatialTransform
-
+        /// @details Require an inverse factory. The inverse must also be a @p SpatialTransform, but this
+        ///          requirement sadly cannot be encoded recursively in C++.
+        { constInstance.makeInverse() } -> Expression;
+    }; // concept SpatialTransform
 
 /// @brief Trait class exposing type aliases required by @ref Expression.
 /// @ingroup fem
-template <class TValue>
-struct ExpressionTraits {
+template <class TValue> struct ExpressionTraits {
     using Value = TValue;
 
     using Span = std::span<TValue>;
@@ -258,11 +289,9 @@ struct ExpressionTraits {
     using BufferSpan = std::span<TValue>;
 }; // struct Traits
 
-
 /// @brief Base class for expressions with dynamic polymorphism.
 /// @ingroup fem
-template <class TValue>
-struct DynamicExpression : ExpressionTraits<TValue> {
+template <class TValue> struct DynamicExpression : ExpressionTraits<TValue> {
     using typename ExpressionTraits<TValue>::Span;
 
     using typename ExpressionTraits<TValue>::ConstSpan;
@@ -275,23 +304,20 @@ struct DynamicExpression : ExpressionTraits<TValue> {
 
     virtual unsigned bufferSize() const = 0;
 
-    virtual void evaluate(
-        ConstSpan input,
-        Span output,
-        BufferSpan buffer) = 0;
+    virtual void evaluate(ConstSpan input, Span output, BufferSpan buffer) = 0;
 
     virtual std::shared_ptr<Derivative> makeDerivative() const = 0;
 }; // class DynamicExpression
 
-
 /// @brief Wrapper class embedding the functionality of an @ref Expression with static polymorphism into @ref DynamicExpression.
 /// @ingroup fem
 template <Expression TExpression>
-class WrappedExpression : public DynamicExpression<typename TExpression::Value> {
-private:
+class WrappedExpression
+    : public DynamicExpression<typename TExpression::Value> {
+    private:
     using Base = DynamicExpression<typename TExpression::Value>;
 
-public:
+    public:
     using typename Base::Span;
 
     using typename Base::ConstSpan;
@@ -302,7 +328,7 @@ public:
 
     using ExpressionType = TExpression;
 
-public:
+    public:
     WrappedExpression() = default;
 
     WrappedExpression(TExpression&& rExpression) noexcept;
@@ -313,17 +339,13 @@ public:
 
     unsigned bufferSize() const override;
 
-    void evaluate(
-        ConstSpan input,
-        Span output,
-        BufferSpan buffer) override;
+    void evaluate(ConstSpan input, Span output, BufferSpan buffer) override;
 
     std::shared_ptr<Derivative> makeDerivative() const override;
 
-private:
+    private:
     TExpression _wrapped;
 }; // class WrappedExpression
-
 
 } // namespace cie::fem::maths
 
