@@ -17,6 +17,7 @@ void postprocess(
     linalg::CSRView<Scalar,int> lhs,
     std::span<const Scalar> solution,
     std::span<const Scalar> rhs,
+    std::span<const Scalar> load,
     Ref<const Mesh> rMesh,
     Ref<const BVH> rBVH,
     std::span<const BoundarySegment> boundarySegments,

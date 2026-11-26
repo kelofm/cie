@@ -2,6 +2,7 @@
 
 // --- FEM Includes ---
 #include "packages/maths/inc/Expression.hpp"
+#include "packages/maths/inc/HyperSlab.hpp"
 #include "packages/numeric/inc/QuadraturePointFactory.hpp"
 
 // --- Utility Includes ---
@@ -14,94 +15,79 @@
 #include <memory>
 #include <optional>
 
-
 namespace cie::fem {
 
-
-template <
-    unsigned Dim,
-    maths::SliceableExpression TIntegrand,
-    class TQuadraturePointData = void>
+template <unsigned Dim,
+          maths::SliceableExpression TIntegrand,
+          class TQuadraturePointData = void>
 class IntegrandProcessor {
-public:
+    public:
     static inline constexpr unsigned Dimension = Dim;
 
-    using ContextTiling = Tiling<
-        TIntegrand::Context::Dimension,
-        typename TIntegrand::Context::Value>;
+    using ContextTiling = Tiling<TIntegrand::Context::Dimension,
+                                 typename TIntegrand::Context::Value>;
 
     struct Properties {
-        std::optional<std::size_t>  integrandBatchSize;
+        std::optional<std::size_t> integrandBatchSize;
         std::optional<std::uint8_t> verbosity;
         /// Maximum tile extent for each Context axis; an empty optional means unbounded.
-        std::array<std::optional<std::size_t>,TIntegrand::Context::Dimension> maxTileSizes {};
+        std::array<std::optional<std::size_t>, TIntegrand::Context::Dimension>
+            maxTileSizes{};
     };
 
     IntegrandProcessor();
 
-    explicit IntegrandProcessor(RightRef<std::unique_ptr<ContextTiling>> rpTiling);
+    explicit IntegrandProcessor(
+        RightRef<std::unique_ptr<ContextTiling>> rpTiling);
 
     virtual ~IntegrandProcessor();
 
-    template <
-        CellLike TCell,
-        QuadratureRuleFactoryLike<
-            TCell,
-            TQuadraturePointData
-        > TQuadratureRuleFactory,
-        concepts::FunctionWithSignature<
-            TIntegrand,
-            Ref<const TCell>
-        > TIntegrandFactory,
-        concepts::FunctionWithSignature<
-            void,
-            std::span<const VertexID>,
-            std::span<const typename TIntegrand::Value>
-    > TIntegralSink
-    >
+    template <CellLike TCell,
+              QuadratureRuleFactoryLike<TCell, TQuadraturePointData>
+                  TQuadratureRuleFactory,
+              concepts::FunctionWithSignature<TIntegrand, Ref<const TCell>>
+                  TIntegrandFactory,
+              concepts::FunctionWithSignature<
+                  void,
+                  std::span<const VertexID>,
+                  std::span<const typename TIntegrand::Value>> TIntegralSink>
     /// @details If a cell has an `activeContext()` method returning either Context or InContext,
     ///          that context is tiled. Otherwise the complete context bounds are used. Each input
     ///          context is tiled independently and all tile combinations are evaluated.
-    void process(
-        std::span<const TCell> cells,
-        Ref<const TQuadratureRuleFactory> rQuadratureRuleFactory,
-        TIntegrandFactory&& rIntegrandFactory,
-        TIntegralSink&& rIntegralSink,
-        Ref<const Properties> rExecutionProperties);
+    void process(std::span<const TCell> cells,
+                 Ref<const TQuadratureRuleFactory> rQuadratureRuleFactory,
+                 TIntegrandFactory&& rIntegrandFactory,
+                 TIntegralSink&& rIntegralSink,
+                 Ref<const Properties> rExecutionProperties);
 
     virtual std::unique_ptr<Properties> makeDefaultProperties() const;
 
-protected:
-    virtual void execute(
-        std::span<typename TIntegrand::Value> output,
-        Ref<const Properties> rExecutionProperties);
+    protected:
+    virtual void execute(std::span<typename TIntegrand::Value> output,
+                         Ref<const Properties> rExecutionProperties);
 
     struct Impl;
     std::unique_ptr<Impl> _pImpl;
 }; // class IntegrandProcessor
 
-
-template <
-    unsigned Dim,
-    maths::SliceableExpression TIntegrand,
-    class TQuadraturePointData = void>
+template <unsigned Dim,
+          maths::SliceableExpression TIntegrand,
+          class TQuadraturePointData = void>
 class ParallelIntegrandProcessor
-    : public IntegrandProcessor<Dim,TIntegrand,TQuadraturePointData> {
-public:
+    : public IntegrandProcessor<Dim, TIntegrand, TQuadraturePointData> {
+    public:
     ParallelIntegrandProcessor(Ref<mp::ThreadPoolBase> rThreads);
 
-private:
-    using Base = IntegrandProcessor<Dim,TIntegrand,TQuadraturePointData>;
+    private:
+    using Base = IntegrandProcessor<Dim, TIntegrand, TQuadraturePointData>;
 
-    void execute(
-        std::span<typename TIntegrand::Value> output,
-        Ref<const typename Base::Properties> rExecutionProperties) override;
+    void
+    execute(std::span<typename TIntegrand::Value> output,
+            Ref<const typename Base::Properties> rExecutionProperties) override;
 
     Ptr<mp::ThreadPoolBase> _pThreads;
 }; // class ParallelIntegrandProcessor
 
-
 } // namespace cie::fem
-
 
 #include "packages/utilities/impl/IntegrandProcessor_impl.hpp"

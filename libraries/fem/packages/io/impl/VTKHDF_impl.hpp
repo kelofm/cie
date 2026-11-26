@@ -297,21 +297,16 @@ void VTKHDF::Output::writeFieldVariables(
             for (std::size_t iField=0ul; iField<fieldVariables.size(); ++iField) {
                 const std::size_t componentCount = componentCounts[iField];
                 std::string_view fieldName = fieldVariables[iField].first;
-                switch (componentCount) {
-                    case 1:
-                        this->writeDataset<TValue,1>(
-                            groupPrefix / fieldName,
-                            {pointCount},
-                            fieldVariableOutput[iField]);
-                        break;
-                    case 2:
-                        this->writeDataset<TValue,2>(
-                            groupPrefix / fieldName,
-                            {pointCount, componentCount},
-                            fieldVariableOutput[iField]);
-                        break;
-                    default:
-                        CIE_THROW(Exception, "unexpected field array rank " << componentCount)
+                if (componentCount == 1) {
+                    this->writeDataset<TValue,1>(
+                        groupPrefix / fieldName,
+                        {pointCount},
+                        fieldVariableOutput[iField]);
+                } else {
+                    this->writeDataset<TValue,2>(
+                        groupPrefix / fieldName,
+                        {pointCount, componentCount},
+                        fieldVariableOutput[iField]);
                 }
             } // for iField in range(fieldVariables.size())
         CIE_END_EXCEPTION_TRACING

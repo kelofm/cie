@@ -10,6 +10,7 @@
         {"$ref" : "/cie/linalg/cg-eigen"},
         {"$ref" : "/cie/linalg/llt-eigen"},
         {"$ref" : "/cie/linalg/ldlt-eigen"},
+        {"$ref" : "/cie/linalg/lu-eigen"},
 
         {"$ref" : "/cie/linalg/cg-sycl"},
         {"$ref" : "/cie/linalg/jacobi-sycl"},

@@ -1,0 +1,11 @@
+{
+    "$id" : "/cie/linalg/lu-eigen",
+    "description" : "Settings for Eigen's implementation of a sparse LU factorization.",
+    "type" : "object",
+    "properties" : {
+        "type" : {
+            "const" : "lu-eigen"
+        }
+    },
+    "required" : ["type"]
+}

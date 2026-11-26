@@ -6,6 +6,7 @@
 !license
 !readme
 !readme.md
+!agents.md
 
 !.clangd
 !.clang-format

@@ -10,6 +10,7 @@
 #include "packages/solvers/inc/EigenCG.hpp"
 #include "packages/solvers/inc/EigenLLT.hpp"
 #include "packages/solvers/inc/EigenLDLT.hpp"
+#include "packages/solvers/inc/EigenLU.hpp"
 #include "packages/solvers/inc/SYCLCSROperator.hpp"
 
 // --- Utility Includes ---
@@ -452,6 +453,29 @@ void registerEigenLDLT(Ref<LinearSolverFactory<
 }
 
 
+template <class T, class I>
+void registerEigenLU(Ref<LinearSolverFactory<
+        DefaultSpace<T>,
+        DefaultSpace<I>>
+    > rFactory) {
+        CIE_BEGIN_EXCEPTION_TRACING
+            cie::io::JSONObject schema(std::string {R"({"$ref" : "/cie/linalg/lu-eigen"})"});
+            const auto factory = [] (
+                Ref<const cie::io::JSONObject>,
+                std::shared_ptr<DefaultSpace<T>> pScalarSpace,
+                std::shared_ptr<DefaultSpace<I>>,
+                CSRView<const T,const I> lhs) -> std::shared_ptr<LoggedOperator<DefaultSpace<T>>> {
+                    CIE_BEGIN_EXCEPTION_TRACING
+                        return makeLoggedOperator<EigenLU<T,I>>(
+                            lhs,
+                            pScalarSpace->getThreads());
+                    CIE_END_EXCEPTION_TRACING
+                };
+            rFactory.insert("lu-eigen", schema, factory);
+        CIE_END_EXCEPTION_TRACING
+}
+
+
 #ifdef CIE_ENABLE_SYCL
 
 
@@ -656,6 +680,7 @@ void LinearSolverFactory<TSS,TIS>::load() {
             registerEigenCG(*this);
             registerEigenLLT(*this);
             registerEigenLDLT(*this);
+            registerEigenLU(*this);
         CIE_END_EXCEPTION_TRACING
     }
     #ifdef CIE_ENABLE_SYCL

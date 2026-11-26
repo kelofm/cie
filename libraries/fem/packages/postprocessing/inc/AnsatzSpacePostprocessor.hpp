@@ -8,9 +8,11 @@
 #include "packages/partitioning/inc/AABBoxNode.hpp"
 
 // --- Utility Includes ---
-//#include "packages/concurrency/inc/ThreadPoolBase.hpp"
+#include "packages/concurrency/inc/ThreadPoolBase.hpp"
+#include "packages/stl_extension/inc/OptionalRef.hpp"
 
 // --- STL Includes ---
+#include <cstdint>
 #include <span>
 
 
@@ -44,6 +46,8 @@ public:
         std::span<Value> ansatzBuffer,
         std::span<Value> out) noexcept;
 
+    /// @brief Interpolate a field at multiple points in physical space.
+    /// @param rMaybeThreads optional thread pool used to process the points in parallel
     template <DiscretizationLike TMesh>
     void interpolate(
         std::span<const PhysicalCoordinate<Value>> physicalPoints,
@@ -54,7 +58,8 @@ public:
         std::uint8_t fieldComponentCount,
         std::span<const std::uint8_t> dofOrders,
         std::span<const std::uint8_t> outputOrders,
-        std::span<const std::span<Value>> out);
+        std::span<const std::span<Value>> out,
+        OptionalRef<mp::ThreadPoolBase> rMaybeThreads = {});
 
 private:
     Value _nanReplacement;

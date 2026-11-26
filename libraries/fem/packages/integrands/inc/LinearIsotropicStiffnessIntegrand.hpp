@@ -3,17 +3,18 @@
 // --- FEM Includes ---
 #include "packages/maths/inc/Expression.hpp"
 
-
 namespace cie::fem {
 
-
-template <maths::Expression TAnsatzDerivatives, maths::SpatialTransform TTransform>
+template <maths::Expression TAnsatzDerivatives,
+          maths::SpatialTransform TTransform>
 class LinearIsotropicStiffnessIntegrand
     : public maths::ExpressionTraits<typename TAnsatzDerivatives::Value> {
-public:
-    static constexpr unsigned ParametricDimension = TAnsatzDerivatives::ParametricDimension;
+    public:
+    static constexpr unsigned ParametricDimension =
+        TAnsatzDerivatives::ParametricDimension;
 
-    using typename maths::ExpressionTraits<typename TAnsatzDerivatives::Value>::Value;
+    using typename maths::ExpressionTraits<
+        typename TAnsatzDerivatives::Value>::Value;
 
     using typename maths::ExpressionTraits<Value>::ConstSpan;
 
@@ -27,16 +28,16 @@ public:
 
     using Context = typename TAnsatzDerivatives::Context;
 
-    using InContext = std::array<Context,2>;
+    using InContext = std::array<Context, 2>;
 
-    using OutContext = HyperSlab<2 * ParametricDimension,typename Context::Value>;
+    using OutContext = maths::BasisMask<2 * ParametricDimension>;
 
-    template <template <class ...> class TOtherAllocator, class TOther>
+    template <template <class...> class TOtherAllocator, class TOther>
     using Rebind = LinearIsotropicStiffnessIntegrand<
-        typename TAnsatzDerivatives::template Rebind<TOtherAllocator,TOther>,
-        typename TTransform::template Rebind<TOtherAllocator,TOther>>;
+        typename TAnsatzDerivatives::template Rebind<TOtherAllocator, TOther>,
+        typename TTransform::template Rebind<TOtherAllocator, TOther>>;
 
-public:
+    public:
     LinearIsotropicStiffnessIntegrand();
 
     LinearIsotropicStiffnessIntegrand(
@@ -54,92 +55,90 @@ public:
     /// @name Common Expression Interface
     /// @{
 
-    void evaluate(
-        ConstSpan in,
-        Span out,
-        BufferSpan buffer) const;
+    void evaluate(ConstSpan in, Span out, BufferSpan buffer) const;
 
-    void evaluate(
-        ConstSpan in,
-        Span out,
-        BufferSpan buffer,
-        Ref<const Context> rContext) const;
+    void evaluate(ConstSpan in,
+                  Span out,
+                  BufferSpan buffer,
+                  Ref<const Context> rContext) const;
 
-    void evaluate(
-        ConstSpan in,
-        Span out,
-        BufferSpan buffer,
-        Ref<const InContext> rInContext) const;
+    void evaluate(ConstSpan in,
+                  Span out,
+                  BufferSpan buffer,
+                  Ref<const InContext> rInContext) const;
 
     /// @}
     /// @name Runtime Expression Interface
     /// @{
 
     unsigned size() const noexcept
-    requires (!maths::StaticExpression<TAnsatzDerivatives>);
+        requires(!maths::StaticExpression<TAnsatzDerivatives>);
 
     unsigned bufferSize() const noexcept
-    requires (!maths::StaticExpression<TAnsatzDerivatives>);
+        requires(!maths::StaticExpression<TAnsatzDerivatives>);
 
     /// @see @ref SliceableExpression
     unsigned size(Ref<const Context> rContext) const noexcept
-    requires (!maths::StaticExpression<TAnsatzDerivatives>);
+        requires(!maths::StaticExpression<TAnsatzDerivatives>);
 
     unsigned size(Ref<const InContext> rInContext) const noexcept
-    requires (!maths::StaticExpression<TAnsatzDerivatives>);
+        requires(!maths::StaticExpression<TAnsatzDerivatives>);
 
     /// @see @ref SliceableExpression
     unsigned bufferSize(Ref<const Context> rContext) const noexcept
-    requires (!maths::StaticExpression<TAnsatzDerivatives>);
+        requires(!maths::StaticExpression<TAnsatzDerivatives>);
 
     unsigned bufferSize(Ref<const InContext> rInContext) const noexcept
-    requires (!maths::StaticExpression<TAnsatzDerivatives>);
+        requires(!maths::StaticExpression<TAnsatzDerivatives>);
 
     /// @see @ref SliceableExpression
-    std::array<typename Context::Value,ParametricDimension> contextBounds() const noexcept
-    requires (!maths::StaticExpression<TAnsatzDerivatives>);
+    std::array<typename Context::Value, ParametricDimension>
+    contextBounds() const noexcept
+        requires(!maths::StaticExpression<TAnsatzDerivatives>);
 
-    OutContext outContext(Ref<const InContext> rInContext) const noexcept
-    requires (!maths::StaticExpression<TAnsatzDerivatives>);
+    OutContext outContext(Ref<const InContext> rInContext,
+                          Ref<maths::BasisMaskArena> rArena) const
+        requires(!maths::StaticExpression<TAnsatzDerivatives>);
 
     /// @}
     /// @name Static Expression Interface
     /// @{
 
     static constexpr unsigned size() noexcept
-    requires (maths::StaticExpression<TAnsatzDerivatives>);
+        requires(maths::StaticExpression<TAnsatzDerivatives>);
 
     static constexpr unsigned bufferSize() noexcept
-    requires (maths::StaticExpression<TAnsatzDerivatives>);
+        requires(maths::StaticExpression<TAnsatzDerivatives>);
 
     /// @see @ref SliceableExpression
-    static constexpr unsigned size(Ref<const Context> rContext) noexcept
-    requires (maths::StaticExpression<TAnsatzDerivatives>);
+    static unsigned size(Ref<const Context> rContext) noexcept
+        requires(maths::StaticExpression<TAnsatzDerivatives>);
 
-    static constexpr unsigned size(Ref<const InContext> rInContext) noexcept
-    requires (maths::StaticExpression<TAnsatzDerivatives>);
-
-    /// @see @ref SliceableExpression
-    static constexpr unsigned bufferSize(Ref<const Context> rContext) noexcept
-    requires (maths::StaticExpression<TAnsatzDerivatives>);
-
-    static constexpr unsigned bufferSize(Ref<const InContext> rInContext) noexcept
-    requires (maths::StaticExpression<TAnsatzDerivatives>);
+    static unsigned size(Ref<const InContext> rInContext) noexcept
+        requires(maths::StaticExpression<TAnsatzDerivatives>);
 
     /// @see @ref SliceableExpression
-    static constexpr std::array<typename Context::Value,ParametricDimension> contextBounds() noexcept
-    requires (maths::StaticExpression<TAnsatzDerivatives>);
+    static unsigned bufferSize(Ref<const Context> rContext) noexcept
+        requires(maths::StaticExpression<TAnsatzDerivatives>);
 
-    static constexpr OutContext outContext(Ref<const InContext> rInContext) noexcept
-    requires (maths::StaticExpression<TAnsatzDerivatives>);
+    static unsigned bufferSize(Ref<const InContext> rInContext) noexcept
+        requires(maths::StaticExpression<TAnsatzDerivatives>);
+
+    /// @see @ref SliceableExpression
+    static constexpr std::array<typename Context::Value, ParametricDimension>
+    contextBounds() noexcept
+        requires(maths::StaticExpression<TAnsatzDerivatives>);
+
+    static OutContext outContext(Ref<const InContext> rInContext,
+                                 Ref<maths::BasisMaskArena> rArena)
+        requires(maths::StaticExpression<TAnsatzDerivatives>);
 
     /// @}
     /// @name Serialization
     /// @{
 
-    void serialize(
-        Ref<cie::io::Traits::SerializerStream> rStream,
-        tags::Binary tag = {}) const;
+    void serialize(Ref<cie::io::Traits::SerializerStream> rStream,
+                   tags::Binary tag = {}) const;
 
     /// @tparam TStream Any stream type satisfying
     ///         @ref cie::io::BinaryDeserializerStreamLike "BinaryDeserializerStreamLike"
@@ -149,15 +148,14 @@ public:
     ///         the deserialized integrand (e.g. cie::LinearAllocator for
     ///         device-side deserialization).
     template <class TStream, class TAllocator>
-    static void deserialize(
-        Ref<TStream> rStream,
-        Ref<LinearIsotropicStiffnessIntegrand> rInstance,
-        Ref<const TAllocator> rAllocator,
-        tags::Binary tag = {});
+    static void deserialize(Ref<TStream> rStream,
+                            Ref<LinearIsotropicStiffnessIntegrand> rInstance,
+                            Ref<const TAllocator> rAllocator,
+                            tags::Binary tag = {});
 
     /// @}
 
-private:
+    private:
     TAnsatzDerivatives _ansatzDerivatives;
 
     Jacobian _jacobian;
@@ -166,7 +164,6 @@ private:
 
     Value _modulus;
 }; // class LinearIsotropicStiffnessIntegrand
-
 
 } // namespace cie::fem
 
