@@ -1,0 +1,16 @@
+{
+    "$id" : "/cie/linalg/ilu0-sycl",
+    "description" : "Settings for the iterative ILU(0) preconditioner with a SYCL backend.",
+    "type" : "object",
+    "allOf" : [
+        {"$ref" : "/cie/linalg/base/ilu0"},
+        {
+            "properties" : {
+                "type" : {
+                    "const" : "ilu0-sycl"
+                }
+            }
+        }
+    ],
+    "required" : ["type"]
+}

@@ -14,7 +14,8 @@
                     "anyOf" : [
                         {"type" : "null"},
                         {"$ref" : "/cie/linalg/inverse-diagonal-operator-sycl"},
-                        {"$ref" : "/cie/linalg/jacobi-sycl"}
+                        {"$ref" : "/cie/linalg/jacobi-sycl"},
+                        {"$ref" : "/cie/linalg/ilu0-sycl"}
                     ],
                     "default" : {"type" : "inverse-diagonal-operator-sycl"},
                     "description" : "Settings for an optional preconditioner."

@@ -1,0 +1,18 @@
+{
+    "$id" : "/cie/linalg/base/ilu0",
+    "description" : "Settings for the iterative ILU(0) preconditioner.",
+    "type" : "object",
+    "properties" : {
+        "sweeps" : {
+            "type" : "integer",
+            "minimum" : 0,
+            "default" : 3,
+            "description" : "Number of fixed-point sweeps used to compute the incomplete factorization."
+        },
+        "diagonal-scaling" : {
+            "type" : "boolean",
+            "default" : true,
+            "description" : "Symmetrically scale the matrix to a unit diagonal before factorizing it."
+        }
+    }
+}

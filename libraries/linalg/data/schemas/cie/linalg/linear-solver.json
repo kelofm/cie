@@ -5,13 +5,15 @@
     "oneOf" : [
         {"$ref" : "/cie/linalg/cg"},
         {"$ref" : "/cie/linalg/jacobi"},
+        {"$ref" : "/cie/linalg/ilu0"},
 
         {"$ref" : "/cie/linalg/cg-eigen"},
         {"$ref" : "/cie/linalg/llt-eigen"},
         {"$ref" : "/cie/linalg/ldlt-eigen"},
 
         {"$ref" : "/cie/linalg/cg-sycl"},
-        {"$ref" : "/cie/linalg/jacobi-sycl"}
+        {"$ref" : "/cie/linalg/jacobi-sycl"},
+        {"$ref" : "/cie/linalg/ilu0-sycl"}
     ],
     "default" : {
         "type" : "cg",

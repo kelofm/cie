@@ -232,5 +232,3 @@ ContiguousTree<TNode, TIndex, TTag>::end() noexcept {
 }
 
 } // namespace cie::utils
-
-#endif

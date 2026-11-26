@@ -1,0 +1,16 @@
+{
+    "$id" : "/cie/linalg/ilu0",
+    "description" : "Settings for the iterative ILU(0) preconditioner.",
+    "type" : "object",
+    "allOf" : [
+        {"$ref" : "/cie/linalg/base/ilu0"},
+        {
+            "properties" : {
+                "type" : {
+                    "const" : "ilu0"
+                }
+            }
+        }
+    ],
+    "required" : ["type"]
+}

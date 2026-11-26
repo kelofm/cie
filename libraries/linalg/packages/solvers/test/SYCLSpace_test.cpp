@@ -68,6 +68,19 @@ CIE_TEST_CASE("SYCLSpace", "[solvers]") {
     }
 
     {
+        CIE_TEST_CASE_INIT("assign (empty)")
+        auto deviceSource = pSpace->makeVector(0);
+        auto deviceTarget = pSpace->makeVector(0);
+        std::vector<T> hostSource;
+        std::vector<T> hostTarget;
+
+        CIE_TEST_REQUIRE_NOTHROW(pSpace->assign(deviceSource, deviceTarget));
+        CIE_TEST_REQUIRE_NOTHROW(pSpace->assign(deviceSource, std::span<const T>(hostSource)));
+        CIE_TEST_REQUIRE_NOTHROW(pSpace->assign(std::span<T>(hostTarget), deviceSource));
+        CIE_TEST_REQUIRE_NOTHROW(pSpace->assign(hostTarget, deviceSource));
+    }
+
+    {
         CIE_TEST_CASE_INIT("add")
         for (std::size_t size : {1e1, 1e2, 1e3, 1e4, 1e5}) {
             std::vector<T> source(size);

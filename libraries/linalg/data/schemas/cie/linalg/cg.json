@@ -14,7 +14,8 @@
                     "anyOf" : [
                         {"type" : "null"},
                         {"$ref" : "/cie/linalg/inverse-diagonal-operator"},
-                        {"$ref" : "/cie/linalg/jacobi"}
+                        {"$ref" : "/cie/linalg/jacobi"},
+                        {"$ref" : "/cie/linalg/ilu0"}
                     ],
                     "default" : {"type" : "inverse-diagonal-operator"},
                     "description" : "Settings for an optional preconditioner."

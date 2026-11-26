@@ -386,6 +386,7 @@ void SYCLSpace<T>::assign(
     VectorView target,
     std::span<const T> source) const {
         CIE_CHECK(target.size() == source.size(), "")
+        if (!target.size()) return;
         CIE_BEGIN_EXCEPTION_TRACING
             _pQueue->copy(
                 source.data(),
@@ -401,6 +402,7 @@ void SYCLSpace<T>::assign(
     std::span<T> target,
     ConstVectorView source) const {
         CIE_CHECK(target.size() == source.size(), "")
+        if (!target.size()) return;
         CIE_BEGIN_EXCEPTION_TRACING
             _pQueue->copy(
                 source.get(),

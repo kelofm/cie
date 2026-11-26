@@ -5,6 +5,7 @@
 #include "packages/solvers/inc/JacobiOperator.hpp"
 #include "packages/solvers/inc/CSROperator.hpp"
 #include "packages/solvers/inc/DiagonalOperator.hpp"
+#include "packages/solvers/inc/IterativeILU0Operator.hpp"
 #include "packages/solvers/inc/ConjugateGradients.hpp"
 #include "packages/solvers/inc/EigenCG.hpp"
 #include "packages/solvers/inc/EigenLLT.hpp"
@@ -309,6 +310,32 @@ void registerJacobi(Ref<LinearSolverFactory<
 
 
 template <class T, class I>
+void registerIterativeILU0(Ref<LinearSolverFactory<
+        DefaultSpace<T>,
+        DefaultSpace<I>>
+    > rFactory) {
+        CIE_BEGIN_EXCEPTION_TRACING
+            cie::io::JSONObject schema(std::string {R"({"$ref" : "/cie/linalg/ilu0"})"});
+            const auto factory = [] (
+                Ref<const cie::io::JSONObject> rConfiguration,
+                std::shared_ptr<DefaultSpace<T>> pScalarSpace,
+                std::shared_ptr<DefaultSpace<I>>,
+                CSRView<const T,const I> lhs) -> std::shared_ptr<LoggedOperator<DefaultSpace<T>>> {
+                    CIE_BEGIN_EXCEPTION_TRACING
+                        return makeLoggedOperator<IterativeILU0Operator<DefaultSpace<T>,I>>(
+                            makeIterativeILU0Operator<T,I,T>(
+                                lhs,
+                                pScalarSpace,
+                                static_cast<std::size_t>(rConfiguration["sweeps"].as<double>()),
+                                rConfiguration["diagonal-scaling"].as<bool>()));
+                    CIE_END_EXCEPTION_TRACING
+                };
+            rFactory.insert("ilu0", schema, factory);
+        CIE_END_EXCEPTION_TRACING
+}
+
+
+template <class T, class I>
 void registerCG(Ref<LinearSolverFactory<
         DefaultSpace<T>,
         DefaultSpace<I>>
@@ -487,6 +514,32 @@ void registerJacobi(Ref<LinearSolverFactory<
 
 
 template <class T, class I>
+void registerIterativeILU0(Ref<LinearSolverFactory<
+        SYCLSpace<T>,
+        SYCLSpace<I>>
+    > rFactory) {
+        CIE_BEGIN_EXCEPTION_TRACING
+            cie::io::JSONObject schema(std::string {R"({"$ref" : "/cie/linalg/ilu0-sycl"})"});
+            const auto factory = [] (
+                Ref<const cie::io::JSONObject> rConfiguration,
+                std::shared_ptr<SYCLSpace<T>> pScalarSpace,
+                std::shared_ptr<SYCLSpace<I>>,
+                CSRView<const T,const I> lhs) -> std::shared_ptr<LoggedOperator<SYCLSpace<T>>> {
+                    CIE_BEGIN_EXCEPTION_TRACING
+                        return makeLoggedOperator<IterativeILU0Operator<SYCLSpace<T>,I>>(
+                            makeIterativeILU0Operator<T,I,T>(
+                                lhs,
+                                pScalarSpace,
+                                static_cast<std::size_t>(rConfiguration["sweeps"].as<double>()),
+                                rConfiguration["diagonal-scaling"].as<bool>()));
+                    CIE_END_EXCEPTION_TRACING
+                };
+            rFactory.insert("ilu0-sycl", schema, factory);
+        CIE_END_EXCEPTION_TRACING
+}
+
+
+template <class T, class I>
 void registerCG(Ref<LinearSolverFactory<
         SYCLSpace<T>,
         SYCLSpace<I>>
@@ -584,10 +637,12 @@ void LinearSolverFactory<TSS,TIS>::load() {
             // Smoothers and preconditioners.
             registerInverseDiagonal(*this);
             registerJacobi(*this);
+            registerIterativeILU0(*this);
 
             #ifdef CIE_ENABLE_SYCL
                 registerDefaultToSYCLCast(*this, "inverse-diagonal-operator-sycl");
                 registerDefaultToSYCLCast(*this, "jacobi-sycl");
+                registerDefaultToSYCLCast(*this, "ilu0-sycl");
             #endif
 
             // Iterative solvers.
@@ -608,6 +663,7 @@ void LinearSolverFactory<TSS,TIS>::load() {
         CIE_BEGIN_EXCEPTION_TRACING
             registerInverseDiagonal(*this);
             registerJacobi(*this);
+            registerIterativeILU0(*this);
             registerCG(*this);
         CIE_END_EXCEPTION_TRACING
     }

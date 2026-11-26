@@ -385,7 +385,7 @@ void CSRUtility<T,I>::symmetricProduct(
 
         // Step 2: compute the product.
         CIE_BEGIN_EXCEPTION_TRACING
-            const auto job = [&] (const I iEntry, auto&& op) -> void {
+            const auto productJob = [&] (const I iEntry, auto&& op) -> void {
                 // First of all, find which row and column the entry belongs to.
                 const I iColumn = target.columnIndices()[iEntry];
                 Ptr<const I> itRowExtent = std::upper_bound(
@@ -424,19 +424,19 @@ void CSRUtility<T,I>::symmetricProduct(
                 if (scale == static_cast<T>(1)) {
                     mp::ParallelFor<I>(_rMaybeThreads.value()).execute(
                         target.entries().size(),
-                        [&job] (I iEntry) {job(iEntry, [] (T v) {return v;});});
+                        [&productJob] (I iEntry) {productJob(iEntry, [] (T v) {return v;});});
                 } else {
                     mp::ParallelFor<I>(_rMaybeThreads.value()).execute(
                         target.entries().size(),
-                        [&job, scale] (I iEntry) {job(iEntry, [scale] (T v) {return scale * v;});});
+                        [&productJob, scale] (I iEntry) {productJob(iEntry, [scale] (T v) {return scale * v;});});
                 }
             } /*if threads*/ else {
                 if (scale == static_cast<T>(1))
                     for (I iEntry=0; iEntry<static_cast<I>(target.entries().size()); ++iEntry)
-                        job(iEntry, [] (T v) {return v;});
+                        productJob(iEntry, [] (T v) {return v;});
                 else
                     for (I iEntry=0; iEntry<static_cast<I>(target.entries().size()); ++iEntry)
-                        job(iEntry, [scale] (T v) {return scale * v;});
+                        productJob(iEntry, [scale] (T v) {return scale * v;});
             } /*if not threads*/
         CIE_END_EXCEPTION_TRACING
 }
