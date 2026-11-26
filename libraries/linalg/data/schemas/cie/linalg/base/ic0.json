@@ -1,0 +1,37 @@
+{
+    "$id" : "/cie/linalg/base/ic0",
+    "description" : "Settings for the iterative incomplete Cholesky IC(0) preconditioner.",
+    "type" : "object",
+    "properties" : {
+        "sweeps" : {
+            "type" : "integer",
+            "minimum" : 0,
+            "default" : 1,
+            "description" : "Number of fixed-point sweeps used to compute the incomplete factorization."
+        },
+        "diagonal-scaling" : {
+            "type" : "boolean",
+            "default" : true,
+            "description" : "Symmetrically scale the matrix to a unit diagonal before factorizing it."
+        },
+        "diagonal-shift" : {
+            "type" : ["number", "null"],
+            "minimum" : 0,
+            "default" : null,
+            "description" : "Shift added to the scaled diagonal before factorizing. If null, a shift is selected automatically when the unshifted factorization does not exist."
+        },
+        "inverse-terms" : {
+            "type" : "integer",
+            "minimum" : 1,
+            "default" : 4,
+            "description" : "Number of terms in the truncated Neumann series used to approximate the inverse IC factors on the SYCL backend."
+        },
+        "inverse-relaxation" : {
+            "type" : "number",
+            "exclusiveMinimum" : 0,
+            "maximum" : 1,
+            "default" : 0.5,
+            "description" : "Relaxation factor for the truncated Neumann series. Smaller values are more stable but need more terms."
+        }
+    }
+}

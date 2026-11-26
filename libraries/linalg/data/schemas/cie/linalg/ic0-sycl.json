@@ -1,0 +1,16 @@
+{
+    "$id" : "/cie/linalg/ic0-sycl",
+    "description" : "Settings for the iterative incomplete Cholesky IC(0) preconditioner with a SYCL backend.",
+    "type" : "object",
+    "allOf" : [
+        {"$ref" : "/cie/linalg/base/ic0"},
+        {
+            "properties" : {
+                "type" : {
+                    "const" : "ic0-sycl"
+                }
+            }
+        }
+    ],
+    "required" : ["type"]
+}

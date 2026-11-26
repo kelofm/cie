@@ -6,6 +6,7 @@
         {"$ref" : "/cie/linalg/cg"},
         {"$ref" : "/cie/linalg/jacobi"},
         {"$ref" : "/cie/linalg/ilu0"},
+        {"$ref" : "/cie/linalg/ic0"},
 
         {"$ref" : "/cie/linalg/cg-eigen"},
         {"$ref" : "/cie/linalg/llt-eigen"},
@@ -14,7 +15,8 @@
 
         {"$ref" : "/cie/linalg/cg-sycl"},
         {"$ref" : "/cie/linalg/jacobi-sycl"},
-        {"$ref" : "/cie/linalg/ilu0-sycl"}
+        {"$ref" : "/cie/linalg/ilu0-sycl"},
+        {"$ref" : "/cie/linalg/ic0-sycl"}
     ],
     "default" : {
         "type" : "cg",

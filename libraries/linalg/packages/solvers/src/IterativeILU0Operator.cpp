@@ -17,172 +17,6 @@
 
 namespace cie::linalg {
 
-namespace detail {
-
-template <class TIndex, class TValue> struct ILU0FactorData {
-    std::vector<TIndex> rowDiagonalIndices;
-
-    std::vector<TIndex> entryDiagonalIndices;
-
-    std::vector<TIndex> entryRows;
-
-    std::vector<TIndex> interactionOffsets;
-
-    std::vector<TIndex> interactionLowerIndices;
-
-    std::vector<TIndex> interactionUpperIndices;
-
-    std::vector<TValue> scaling;
-
-    std::vector<TValue> scaledEntries;
-}; // struct ILU0FactorData
-
-template <class TSpace, class T>
-void assignToVector(TSpace& rSpace,
-                    typename TSpace::Vector& rTarget,
-                    std::span<const T> source) {
-    rSpace.assign(rSpace.view(rTarget), source);
-} // assignToVector
-
-template <class TIndex>
-TIndex findEntry(std::span<const TIndex> rowExtents,
-                 std::span<const TIndex> columnIndices,
-                 TIndex iRow,
-                 TIndex iColumn) {
-    const auto begin = columnIndices.begin() + rowExtents[iRow];
-    const auto end = columnIndices.begin() + rowExtents[iRow + 1];
-    const auto it = std::lower_bound(begin, end, iColumn);
-    if (it != end && *it == iColumn)
-        return static_cast<TIndex>(std::distance(columnIndices.begin(), it));
-    return std::numeric_limits<TIndex>::max();
-} // findEntry
-
-template <class TIndex, class TValue, class TMatrixValue>
-ILU0FactorData<TIndex, TValue>
-buildILU0FactorData(TIndex columnCount,
-                    std::span<const TIndex> rowExtents,
-                    std::span<const TIndex> columnIndices,
-                    std::span<const TMatrixValue> entries,
-                    bool diagonalScaling) {
-    CIE_CHECK(0 < rowExtents.size(),
-              std::format("expecting the row extents of a CSR matrix to have "
-                          "at least 1 entry, but it has none"))
-    CIE_CHECK(static_cast<TIndex>(rowExtents.size() - 1) == columnCount,
-              std::format("the CSR matrix must be square: {} rows, {} columns",
-                          rowExtents.size() - 1,
-                          columnCount))
-    CIE_CHECK(
-        columnIndices.size() == entries.size(),
-        std::format("number of column indices ({}) is inconsistent with the "
-                    "number of entries ({}) in the provided CSR matrix",
-                    columnIndices.size(),
-                    entries.size()))
-
-    const TIndex rowCount = static_cast<TIndex>(rowExtents.size() - 1);
-    const TIndex entryCount = static_cast<TIndex>(entries.size());
-    const TIndex invalid = std::numeric_limits<TIndex>::max();
-
-    ILU0FactorData<TIndex, TValue> result;
-    result.rowDiagonalIndices.resize(rowCount);
-    result.entryDiagonalIndices.resize(entryCount);
-    result.entryRows.resize(entryCount);
-
-    // Find diagonals and assign each entry to its row.
-    for (TIndex iRow = 0; iRow < rowCount; ++iRow) {
-        const TIndex iDiagonal =
-            findEntry(rowExtents, columnIndices, iRow, iRow);
-        CIE_CHECK(iDiagonal != invalid,
-                  std::format("row {} has no diagonal entry", iRow))
-        CIE_CHECK(
-            static_cast<TValue>(entries[iDiagonal]) != static_cast<TValue>(0),
-            std::format("row {} has an explicit zero on its diagonal", iRow))
-        result.rowDiagonalIndices[iRow] = iDiagonal;
-
-        for (TIndex iEntry = rowExtents[iRow]; iEntry < rowExtents[iRow + 1];
-             ++iEntry)
-            result.entryRows[iEntry] = iRow;
-    } // for iRow in range(rowCount)
-
-    // Collect all products that contribute to entries in the sparsity pattern.
-    // A pair (e_ik,e_kj) contributes to e_ij if both entries exist and
-    // the update formula for e_ij includes k in its sum.
-    std::vector<std::vector<std::pair<TIndex, TIndex>>> interactions(
-        entryCount);
-    for (TIndex iRow = 0; iRow < rowCount; ++iRow) {
-        for (TIndex iLowerEntry = rowExtents[iRow];
-             iLowerEntry < rowExtents[iRow + 1];
-             ++iLowerEntry) {
-            const TIndex k = columnIndices[iLowerEntry];
-            if (iRow <= k)
-                continue; // L entries are strictly lower.
-
-            for (TIndex iUpperEntry = rowExtents[k];
-                 iUpperEntry < rowExtents[k + 1];
-                 ++iUpperEntry) {
-                const TIndex j = columnIndices[iUpperEntry];
-                if (j < k)
-                    continue; // U entries are upper triangular (including the diagonal).
-
-                const TIndex iTargetEntry =
-                    findEntry(rowExtents, columnIndices, iRow, j);
-                if (iTargetEntry == invalid)
-                    continue;
-
-                // For an L entry (i > j), the sum only runs up to j - 1.
-                if (j < iRow && j <= k)
-                    continue;
-
-                interactions[iTargetEntry].emplace_back(iLowerEntry,
-                                                        iUpperEntry);
-            } // for iUpperEntry in row k
-        } // for iLowerEntry in row iRow
-    } // for iRow in range(rowCount)
-
-    result.interactionOffsets.resize(static_cast<std::size_t>(entryCount) +
-                                     1ul);
-    result.interactionOffsets[0] = static_cast<TIndex>(0);
-    for (TIndex iEntry = 0; iEntry < entryCount; ++iEntry)
-        result.interactionOffsets[iEntry + 1] =
-            result.interactionOffsets[iEntry] +
-            static_cast<TIndex>(interactions[iEntry].size());
-
-    const TIndex interactionCount = result.interactionOffsets.back();
-    result.interactionLowerIndices.reserve(interactionCount);
-    result.interactionUpperIndices.reserve(interactionCount);
-    for (const auto& rInteractions : interactions) {
-        for (const auto& rInteraction : rInteractions) {
-            result.interactionLowerIndices.push_back(rInteraction.first);
-            result.interactionUpperIndices.push_back(rInteraction.second);
-        }
-    } // for rInteractions in interactions
-
-    // Diagonal scaling and initial guess (the scaled matrix itself).
-    result.scaling.resize(rowCount, static_cast<TValue>(1));
-    if (diagonalScaling) {
-        for (TIndex iRow = 0; iRow < rowCount; ++iRow) {
-            const TValue diagonal =
-                static_cast<TValue>(entries[result.rowDiagonalIndices[iRow]]);
-            result.scaling[iRow] =
-                static_cast<TValue>(1) / std::sqrt(std::abs(diagonal));
-        }
-    }
-
-    result.scaledEntries.resize(entryCount);
-    for (TIndex iEntry = 0; iEntry < entryCount; ++iEntry) {
-        const TIndex iRow = result.entryRows[iEntry];
-        const TIndex iColumn = columnIndices[iEntry];
-        result.scaledEntries[iEntry] = static_cast<TValue>(entries[iEntry]) *
-                                       result.scaling[iRow] *
-                                       result.scaling[iColumn];
-        result.entryDiagonalIndices[iEntry] =
-            result.rowDiagonalIndices[iColumn];
-    } // for iEntry in range(entryCount)
-
-    return result;
-} // buildILU0FactorData
-
-} // namespace detail
-
 template <LinalgSpaceLike TS, class TI, class TMV>
 IterativeILU0Operator<TS, TI, TMV>::IterativeILU0Operator(
     CSRView<const TMV, const TI> lhs,
@@ -192,7 +26,7 @@ IterativeILU0Operator<TS, TI, TMV>::IterativeILU0Operator(
     : _lhs(lhs)
     , _pSpace(pSpace)
     , _sweeps(sweeps)
-    , _auxiliarySpace(detail::ILU0AuxiliarySpace<TS, TI>::make(pSpace))
+    , _auxiliarySpace(detail::RebindSpace<TS, TI>::make(pSpace))
     , _entries()
     , _buffer()
     , _scaledEntries()
@@ -208,7 +42,7 @@ IterativeILU0Operator<TS, TI, TMV>::IterativeILU0Operator(
     CIE_BEGIN_EXCEPTION_TRACING
     CIE_CHECK_POINTER(_pSpace)
 
-    auto matrixValueSpace = detail::ILU0AuxiliarySpace<TS, TMV>::make(_pSpace);
+    auto matrixValueSpace = detail::RebindSpace<TS, TMV>::make(_pSpace);
 
     std::vector<TI> rowExtents(_lhs.rowExtents().size());
     _auxiliarySpace.assign(rowExtents, _auxiliarySpace.view(_lhs.rowExtents()));
@@ -218,7 +52,7 @@ IterativeILU0Operator<TS, TI, TMV>::IterativeILU0Operator(
     std::vector<TMV> entries(_lhs.entries().size());
     matrixValueSpace.assign(entries, matrixValueSpace.view(_lhs.entries()));
 
-    auto data = detail::buildILU0FactorData<TI, Value, TMV>(
+    auto data = detail::buildFactorizationData<TI, Value, TMV>(
         _lhs.columnCount(),
         std::span<const TI>(rowExtents),
         std::span<const TI>(columnIndices),
@@ -227,6 +61,70 @@ IterativeILU0Operator<TS, TI, TMV>::IterativeILU0Operator(
 
     const std::size_t rowCount = static_cast<std::size_t>(_lhs.rowCount());
     const std::size_t entryCount = _lhs.entries().size();
+    const TI rowCountIndex = static_cast<TI>(rowCount);
+    const TI entryCountIndex = static_cast<TI>(entryCount);
+    const TI invalid = std::numeric_limits<TI>::max();
+
+    std::vector<TI> entryDiagonalIndices(entryCount);
+    for (TI iEntry = 0; iEntry < entryCountIndex; ++iEntry)
+        entryDiagonalIndices[iEntry] =
+            data.rowDiagonalIndices[columnIndices[iEntry]];
+
+    // Collect all products that contribute to entries in the sparsity pattern.
+    // A pair (e_ik,e_kj) contributes to e_ij if both entries exist and
+    // the update formula for e_ij includes k in its sum.
+    std::vector<std::vector<std::pair<TI, TI>>> interactions(entryCount);
+    for (TI iRow = 0; iRow < rowCountIndex; ++iRow) {
+        for (TI iLowerEntry = rowExtents[iRow];
+             iLowerEntry < rowExtents[iRow + 1];
+             ++iLowerEntry) {
+            const TI k = columnIndices[iLowerEntry];
+            if (iRow <= k)
+                continue; // L entries are strictly lower.
+
+            for (TI iUpperEntry = rowExtents[k];
+                 iUpperEntry < rowExtents[k + 1];
+                 ++iUpperEntry) {
+                const TI j = columnIndices[iUpperEntry];
+                if (j < k)
+                    continue; // U entries are upper triangular (including the diagonal).
+
+                const TI iTargetEntry =
+                    detail::findEntry(std::span<const TI>(rowExtents),
+                                      std::span<const TI>(columnIndices),
+                                      iRow,
+                                      j);
+                if (iTargetEntry == invalid)
+                    continue;
+
+                // For an L entry (i > j), the sum only runs up to j - 1.
+                if (j < iRow && j <= k)
+                    continue;
+
+                interactions[iTargetEntry].emplace_back(iLowerEntry,
+                                                        iUpperEntry);
+            } // for iUpperEntry in row k
+        } // for iLowerEntry in row iRow
+    } // for iRow in range(rowCount)
+
+    std::vector<TI> interactionOffsets(entryCount + 1ul);
+    interactionOffsets[0] = static_cast<TI>(0);
+    for (TI iEntry = 0; iEntry < entryCountIndex; ++iEntry)
+        interactionOffsets[iEntry + 1] =
+            interactionOffsets[iEntry] +
+            static_cast<TI>(interactions[iEntry].size());
+
+    const TI interactionCount = interactionOffsets.back();
+    std::vector<TI> interactionLowerIndices;
+    std::vector<TI> interactionUpperIndices;
+    interactionLowerIndices.reserve(interactionCount);
+    interactionUpperIndices.reserve(interactionCount);
+    for (const auto& rInteractions : interactions) {
+        for (const auto& rInteraction : rInteractions) {
+            interactionLowerIndices.push_back(rInteraction.first);
+            interactionUpperIndices.push_back(rInteraction.second);
+        }
+    } // for rInteractions in interactions
 
     _entries = _pSpace->makeVector(entryCount);
     _buffer = _pSpace->makeVector(entryCount);
@@ -240,9 +138,9 @@ IterativeILU0Operator<TS, TI, TMV>::IterativeILU0Operator(
     _entryRows = _auxiliarySpace.makeVector(entryCount);
     _interactionOffsets = _auxiliarySpace.makeVector(entryCount + 1ul);
     _interactionLowerIndices =
-        _auxiliarySpace.makeVector(data.interactionLowerIndices.size());
+        _auxiliarySpace.makeVector(interactionLowerIndices.size());
     _interactionUpperIndices =
-        _auxiliarySpace.makeVector(data.interactionUpperIndices.size());
+        _auxiliarySpace.makeVector(interactionUpperIndices.size());
 
     detail::assignToVector(
         *_pSpace, _entries, std::span<const Value>(data.scaledEntries));
@@ -255,18 +153,18 @@ IterativeILU0Operator<TS, TI, TMV>::IterativeILU0Operator(
                            std::span<const TI>(data.rowDiagonalIndices));
     detail::assignToVector(_auxiliarySpace,
                            _entryDiagonalIndices,
-                           std::span<const TI>(data.entryDiagonalIndices));
+                           std::span<const TI>(entryDiagonalIndices));
     detail::assignToVector(
         _auxiliarySpace, _entryRows, std::span<const TI>(data.entryRows));
     detail::assignToVector(_auxiliarySpace,
                            _interactionOffsets,
-                           std::span<const TI>(data.interactionOffsets));
+                           std::span<const TI>(interactionOffsets));
     detail::assignToVector(_auxiliarySpace,
                            _interactionLowerIndices,
-                           std::span<const TI>(data.interactionLowerIndices));
+                           std::span<const TI>(interactionLowerIndices));
     detail::assignToVector(_auxiliarySpace,
                            _interactionUpperIndices,
-                           std::span<const TI>(data.interactionUpperIndices));
+                           std::span<const TI>(interactionUpperIndices));
 
     if constexpr (detail::IsSYCLSpace<TS>::value) {
         this->sweepSYCL();

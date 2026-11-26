@@ -4,6 +4,7 @@
 #include "packages/solvers/inc/DefaultSpace.hpp"
 #include "packages/solvers/inc/LinearOperator.hpp"
 #include "packages/solvers/inc/SYCLSpace.hpp"
+#include "packages/solvers/impl/IterativeFactorization_impl.hpp"
 #include "packages/utilities/inc/CSRView.hpp"
 
 // --- STL Includes ---
@@ -11,40 +12,6 @@
 #include <type_traits>
 
 namespace cie::linalg {
-
-namespace detail {
-
-template <class TSpace> struct IsSYCLSpace : std::false_type {};
-
-#ifdef CIE_ENABLE_SYCL
-
-template <class T> struct IsSYCLSpace<SYCLSpace<T>> : std::true_type {};
-
-#endif
-
-/// @brief Selects the space used for auxiliary index arrays.
-/// @details The scalar space manages scalar values only, so index arrays need
-///          a separate space of the appropriate backend.
-template <class TSpace, class TIndex> struct ILU0AuxiliarySpace {
-    using Type = DefaultSpace<TIndex>;
-
-    static Type make(std::shared_ptr<TSpace>) { return Type(); }
-}; // struct ILU0AuxiliarySpace
-
-#ifdef CIE_ENABLE_SYCL
-
-template <class T, class TIndex>
-struct ILU0AuxiliarySpace<SYCLSpace<T>, TIndex> {
-    using Type = SYCLSpace<TIndex>;
-
-    static Type make(std::shared_ptr<SYCLSpace<T>> pSpace) {
-        return Type(pSpace->getQueue());
-    }
-}; // struct ILU0AuxiliarySpace
-
-#endif
-
-} // namespace detail
 
 /// @brief Iterative (fine-grained parallel) ILU(0) preconditioner.
 /// @details Computes an incomplete LU factorization with the sparsity pattern
@@ -77,8 +44,7 @@ class IterativeILU0Operator : public LinearOperator<TSpace> {
     private:
     using Space = TSpace;
 
-    using AuxiliarySpace =
-        typename detail::ILU0AuxiliarySpace<TSpace, TIndex>::Type;
+    using AuxiliarySpace = typename detail::RebindSpace<TSpace, TIndex>::Type;
 
     public:
     using Value = typename Space::Value;

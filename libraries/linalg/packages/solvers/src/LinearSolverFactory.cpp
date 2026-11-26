@@ -5,6 +5,7 @@
 #include "packages/solvers/inc/JacobiOperator.hpp"
 #include "packages/solvers/inc/CSROperator.hpp"
 #include "packages/solvers/inc/DiagonalOperator.hpp"
+#include "packages/solvers/inc/IterativeIC0Operator.hpp"
 #include "packages/solvers/inc/IterativeILU0Operator.hpp"
 #include "packages/solvers/inc/ConjugateGradients.hpp"
 #include "packages/solvers/inc/EigenCG.hpp"
@@ -337,6 +338,38 @@ void registerIterativeILU0(Ref<LinearSolverFactory<
 
 
 template <class T, class I>
+void registerIterativeIC0(Ref<LinearSolverFactory<
+        DefaultSpace<T>,
+        DefaultSpace<I>>
+    > rFactory) {
+        CIE_BEGIN_EXCEPTION_TRACING
+            cie::io::JSONObject schema(std::string {R"({"$ref" : "/cie/linalg/ic0"})"});
+            const auto factory = [] (
+                Ref<const cie::io::JSONObject> rConfiguration,
+                std::shared_ptr<DefaultSpace<T>> pScalarSpace,
+                std::shared_ptr<DefaultSpace<I>>,
+                CSRView<const T,const I> lhs) -> std::shared_ptr<LoggedOperator<DefaultSpace<T>>> {
+                    CIE_BEGIN_EXCEPTION_TRACING
+                        std::optional<T> maybeDiagonalShift;
+                        if (rConfiguration.hasKey("diagonal-shift") && !rConfiguration["diagonal-shift"].is<std::nullptr_t>())
+                            maybeDiagonalShift = static_cast<T>(rConfiguration["diagonal-shift"].as<double>());
+                        return makeLoggedOperator<IterativeIC0Operator<DefaultSpace<T>,I>>(
+                            makeIterativeIC0Operator<T,I,T>(
+                                lhs,
+                                pScalarSpace,
+                                static_cast<std::size_t>(rConfiguration["sweeps"].as<double>()),
+                                rConfiguration["diagonal-scaling"].as<bool>(),
+                                maybeDiagonalShift,
+                                static_cast<std::size_t>(rConfiguration["inverse-terms"].as<double>()),
+                                static_cast<T>(rConfiguration["inverse-relaxation"].as<double>())));
+                    CIE_END_EXCEPTION_TRACING
+                };
+            rFactory.insert("ic0", schema, factory);
+        CIE_END_EXCEPTION_TRACING
+}
+
+
+template <class T, class I>
 void registerCG(Ref<LinearSolverFactory<
         DefaultSpace<T>,
         DefaultSpace<I>>
@@ -564,6 +597,38 @@ void registerIterativeILU0(Ref<LinearSolverFactory<
 
 
 template <class T, class I>
+void registerIterativeIC0(Ref<LinearSolverFactory<
+        SYCLSpace<T>,
+        SYCLSpace<I>>
+    > rFactory) {
+        CIE_BEGIN_EXCEPTION_TRACING
+            cie::io::JSONObject schema(std::string {R"({"$ref" : "/cie/linalg/ic0-sycl"})"});
+            const auto factory = [] (
+                Ref<const cie::io::JSONObject> rConfiguration,
+                std::shared_ptr<SYCLSpace<T>> pScalarSpace,
+                std::shared_ptr<SYCLSpace<I>>,
+                CSRView<const T,const I> lhs) -> std::shared_ptr<LoggedOperator<SYCLSpace<T>>> {
+                    CIE_BEGIN_EXCEPTION_TRACING
+                        std::optional<T> maybeDiagonalShift;
+                        if (rConfiguration.hasKey("diagonal-shift") && !rConfiguration["diagonal-shift"].is<std::nullptr_t>())
+                            maybeDiagonalShift = static_cast<T>(rConfiguration["diagonal-shift"].as<double>());
+                        return makeLoggedOperator<IterativeIC0Operator<SYCLSpace<T>,I>>(
+                            makeIterativeIC0Operator<T,I,T>(
+                                lhs,
+                                pScalarSpace,
+                                static_cast<std::size_t>(rConfiguration["sweeps"].as<double>()),
+                                rConfiguration["diagonal-scaling"].as<bool>(),
+                                maybeDiagonalShift,
+                                static_cast<std::size_t>(rConfiguration["inverse-terms"].as<double>()),
+                                static_cast<T>(rConfiguration["inverse-relaxation"].as<double>())));
+                    CIE_END_EXCEPTION_TRACING
+                };
+            rFactory.insert("ic0-sycl", schema, factory);
+        CIE_END_EXCEPTION_TRACING
+}
+
+
+template <class T, class I>
 void registerCG(Ref<LinearSolverFactory<
         SYCLSpace<T>,
         SYCLSpace<I>>
@@ -662,11 +727,13 @@ void LinearSolverFactory<TSS,TIS>::load() {
             registerInverseDiagonal(*this);
             registerJacobi(*this);
             registerIterativeILU0(*this);
+            registerIterativeIC0(*this);
 
             #ifdef CIE_ENABLE_SYCL
                 registerDefaultToSYCLCast(*this, "inverse-diagonal-operator-sycl");
                 registerDefaultToSYCLCast(*this, "jacobi-sycl");
                 registerDefaultToSYCLCast(*this, "ilu0-sycl");
+                registerDefaultToSYCLCast(*this, "ic0-sycl");
             #endif
 
             // Iterative solvers.
@@ -689,6 +756,7 @@ void LinearSolverFactory<TSS,TIS>::load() {
             registerInverseDiagonal(*this);
             registerJacobi(*this);
             registerIterativeILU0(*this);
+            registerIterativeIC0(*this);
             registerCG(*this);
         CIE_END_EXCEPTION_TRACING
     }
