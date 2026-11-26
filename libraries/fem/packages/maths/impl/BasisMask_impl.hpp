@@ -173,8 +173,7 @@ constexpr bool BasisMask<Dim>::expand(Ref<const Shape> rBounds,
     this->forEachActive([&](Value, Ref<const Shape> rIndex) {
         Value flat = 0ul;
         for (unsigned iDimension = 0u; iDimension < Dim; ++iDimension)
-            flat += (_offset[iDimension] + rIndex[iDimension]) *
-                    strides[iDimension];
+            flat += rIndex[iDimension] * strides[iDimension];
         out[iOut++] = flat;
     });
     return true;
@@ -187,24 +186,86 @@ constexpr void BasisMask<Dim>::forEachActive(TCallback&& callback) const {
     if (total == 0ul)
         return;
 
+    const Value activeCount = count();
+    if (activeCount == 0ul)
+        return;
+
+    Shape end;
+    for (unsigned iDimension = 0u; iDimension < Dim; ++iDimension)
+        end[iDimension] = _offset[iDimension] + _shape[iDimension];
+
+    Shape index = _offset;
+
+    // Skip bit tests entirely when every entry is active.
+    if (activeCount == total) {
+        for (Value flat = 0ul; flat < total; ++flat) {
+            callback(flat, index);
+            for (unsigned iDimension = 0u; iDimension < Dim; ++iDimension) {
+                if (++index[iDimension] < end[iDimension])
+                    break;
+                index[iDimension] = _offset[iDimension];
+            }
+        }
+        return;
+    }
+
     const Value wordTotal = wordCount(_shape);
     const unsigned remainder = static_cast<unsigned>(total % 64ul);
     const std::uint64_t tailMask = remainder == 0u
                                        ? ~std::uint64_t(0)
                                        : (std::uint64_t(1) << remainder) - 1ul;
 
+    // Sparse masks are cheaper to traverse by visiting set bits only.
+    if (activeCount * 4ul < total) {
+        Shape strides;
+        Value currentStride = 1ul;
+        for (unsigned iDimension = 0u; iDimension < Dim; ++iDimension) {
+            strides[iDimension] = currentStride;
+            currentStride *= _shape[iDimension];
+        }
+
+        for (Value iWord = 0ul; iWord < wordTotal && iWord < _words.size();
+             ++iWord) {
+            std::uint64_t bits = _words[iWord];
+            if (iWord + 1ul == wordTotal)
+                bits &= tailMask;
+            while (bits != 0ul) {
+                const unsigned iBit = std::countr_zero(bits);
+                const Value flat = iWord * 64ul + iBit;
+                Value remaining = flat;
+                for (unsigned iDimension = Dim; 0u < iDimension; --iDimension) {
+                    const unsigned dimension = iDimension - 1u;
+                    index[dimension] =
+                        _offset[dimension] + remaining / strides[dimension];
+                    remaining %= strides[dimension];
+                }
+                callback(flat, index);
+                bits &= bits - 1ul;
+            }
+        }
+        return;
+    }
+
+    // Dense but not fully active masks: walk the index space with cheap
+    // mixed-radix increments and skip cleared bits.
     for (Value iWord = 0ul; iWord < wordTotal && iWord < _words.size();
          ++iWord) {
         std::uint64_t bits = _words[iWord];
         if (iWord + 1ul == wordTotal)
             bits &= tailMask;
-        while (bits != 0ul) {
-            const unsigned iBit = std::countr_zero(bits);
-            const Value flat = iWord * 64ul + iBit;
-            Shape index;
-            decode(flat, _shape, index);
-            callback(flat, index);
-            bits &= bits - 1ul;
+        const Value wordBase = iWord * 64ul;
+        const unsigned bitCount =
+            static_cast<unsigned>(std::min<Value>(64ul, total - wordBase));
+        for (unsigned iBit = 0u; iBit < bitCount; ++iBit) {
+            if ((bits & 1ul) != 0ul)
+                callback(wordBase + iBit, index);
+            bits >>= 1u;
+
+            for (unsigned iDimension = 0u; iDimension < Dim; ++iDimension) {
+                if (++index[iDimension] < end[iDimension])
+                    break;
+                index[iDimension] = _offset[iDimension];
+            }
         }
     }
 }
@@ -359,17 +420,25 @@ BasisMaskStorage<Dim>::fromRanges(Ref<const Shape> rShape,
                                   std::span<const Value, 2 * Dim> rRanges) {
     BasisMaskStorage out(rShape, rOffset);
     const Value total = BasisMask<Dim>::entryCount(rShape);
+    Shape index{};
     for (Value flat = 0ul; flat < total; ++flat) {
-        Shape index;
-        BasisMask<Dim>::decode(flat, rShape, index);
         bool active = true;
         for (unsigned iDimension = 0u; iDimension < Dim; ++iDimension) {
             const Value global = rOffset[iDimension] + index[iDimension];
-            active = active && rRanges[2 * iDimension] <= global &&
-                     global < rRanges[2 * iDimension + 1];
+            if (global < rRanges[2 * iDimension] ||
+                rRanges[2 * iDimension + 1] <= global) {
+                active = false;
+                break;
+            }
         }
         if (active)
             out.set(flat);
+
+        for (unsigned iDimension = 0u; iDimension < Dim; ++iDimension) {
+            if (++index[iDimension] < rShape[iDimension])
+                break;
+            index[iDimension] = 0ul;
+        }
     }
     return out;
 }
@@ -381,11 +450,18 @@ BasisMaskStorage<Dim>::slice(Ref<const BasisMask<Dim>> rMask,
                              Ref<const Shape> rShape) {
     BasisMaskStorage out(rShape, rOffset);
     const Value total = BasisMask<Dim>::entryCount(rShape);
+
+    Shape sourceStrides;
+    Value currentStride = 1ul;
+    for (unsigned iDimension = 0u; iDimension < Dim; ++iDimension) {
+        sourceStrides[iDimension] = currentStride;
+        currentStride *= rMask.shape()[iDimension];
+    }
+
+    Shape index{};
     for (Value flat = 0ul; flat < total; ++flat) {
-        Shape index;
-        BasisMask<Dim>::decode(flat, rShape, index);
         bool inside = true;
-        Shape localIndex;
+        Value sourceFlat = 0ul;
         for (unsigned iDimension = 0u; iDimension < Dim; ++iDimension) {
             const Value global = rOffset[iDimension] + index[iDimension];
             const Value maskBegin = rMask.offset()[iDimension];
@@ -394,10 +470,16 @@ BasisMaskStorage<Dim>::slice(Ref<const BasisMask<Dim>> rMask,
                 inside = false;
                 break;
             }
-            localIndex[iDimension] = global - maskBegin;
+            sourceFlat += (global - maskBegin) * sourceStrides[iDimension];
         }
-        if (inside && rMask.test(localIndex))
+        if (inside && rMask.test(sourceFlat))
             out.set(flat);
+
+        for (unsigned iDimension = 0u; iDimension < Dim; ++iDimension) {
+            if (++index[iDimension] < rShape[iDimension])
+                break;
+            index[iDimension] = 0ul;
+        }
     }
     return out;
 }

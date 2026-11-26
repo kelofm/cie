@@ -37,6 +37,7 @@ struct IntegrandProcessor<Dim, TIntegrand, TQD>::Impl {
         InContext inContext;
         std::size_t iOutputMapBegin;
         std::size_t outputCount;
+        std::size_t bufferSize;
     };
 
     struct Cell {
@@ -305,10 +306,11 @@ void IntegrandProcessor<Dim, TIntegrand, TQD>::process(
                       "A sliced output mask lies outside the complete output")
             arena.reset();
 
-            rTiles.push_back(
-                typename Impl::Tile{.inContext = currentInContext,
-                                    .iOutputMapBegin = iOutputMapBegin,
-                                    .outputCount = tileOutputCount});
+            rTiles.push_back(typename Impl::Tile{
+                .inContext = currentInContext,
+                .iOutputMapBegin = iOutputMapBegin,
+                .outputCount = tileOutputCount,
+                .bufferSize = rIntegrand.bufferSize(currentInContext)});
         };
         appendTileCombination(appendTileCombination, 0ul);
 
@@ -459,7 +461,7 @@ void IntegrandProcessor<Dim, TIntegrand, TQD>::execute(
             for (std::size_t iTile = 0ul; iTile < rCell.tileCount; ++iTile) {
                 const auto& rTile = _pImpl->tiles[rCell.iTileBegin + iTile];
                 result.resize(rTile.outputCount);
-                buffer.resize(rCell.integrand.bufferSize(rTile.inContext));
+                buffer.resize(rTile.bufferSize);
                 rQuadraturePoints[iQuadraturePoint].evaluate(
                     rCell.integrand, result, buffer, rTile.inContext);
                 for (std::size_t iComponent = 0ul;
@@ -533,7 +535,7 @@ void ParallelIntegrandProcessor<Dim, TIntegrand, TQD>::execute(
                     rCell.iQuadraturePointBegin + iLocalWork / rCell.tileCount;
                 const auto& rTile = pTiles[rCell.iTileBegin + iTile];
                 rResult.resize(rTile.outputCount);
-                rBuffer.resize(rCell.integrand.bufferSize(rTile.inContext));
+                rBuffer.resize(rTile.bufferSize);
                 pQuadraturePoints[iQuadraturePoint].evaluate(
                     rCell.integrand, rResult, rBuffer, rTile.inContext);
                 for (std::size_t iComponent = 0ul;

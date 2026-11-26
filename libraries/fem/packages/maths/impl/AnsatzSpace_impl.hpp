@@ -363,17 +363,14 @@ void AnsatzSpaceDerivativeView<TScalarExpression, Dim, SetSize>::evaluate(
 
             // First loop through the value buffer until the derivative index is hit.
             for (; iIndex < iDerivative; ++iIndex)
-                *itOut *= ansatzBuffer[rContext.offset()[iIndex] +
-                                       rIndex[iIndex] + iIndex * setSize];
+                *itOut *= ansatzBuffer[rIndex[iIndex] + iIndex * setSize];
 
             // Then, use the derivative.
-            *itOut *= derivativeBuffer[rContext.offset()[iIndex] +
-                                       rIndex[iIndex] + iIndex * setSize];
+            *itOut *= derivativeBuffer[rIndex[iIndex] + iIndex * setSize];
 
             // Finally, loop through the rest of the value buffer.
             for (++iIndex; iIndex < Dim; ++iIndex)
-                *itOut *= ansatzBuffer[rContext.offset()[iIndex] +
-                                       rIndex[iIndex] + iIndex * setSize];
+                *itOut *= ansatzBuffer[rIndex[iIndex] + iIndex * setSize];
 
             ++itOut;
         });
@@ -1052,8 +1049,7 @@ void AnsatzSpaceView<TScalarExpression, Dim, SetSize>::evaluate(
         // Compute product of bases
         *itOut = static_cast<Value>(1);
         for (unsigned iIndex = 0u; iIndex < Dim; ++iIndex)
-            *itOut *= ansatzBuffer[rContext.offset()[iIndex] + rIndex[iIndex] +
-                                   iIndex * setSize];
+            *itOut *= ansatzBuffer[rIndex[iIndex] + iIndex * setSize];
         ++itOut;
     });
 }

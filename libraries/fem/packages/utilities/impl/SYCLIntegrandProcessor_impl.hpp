@@ -129,7 +129,7 @@ struct SYCLIntegrandProcessor<Dim, TIntegrand, TQD>::Impl {
             const Tile& rTile = pTiles[rCell.iTileBegin + iTile];
             const std::size_t iBufferBegin = iWork * bufferStride;
             const std::span<typename TIntegrand::Value> buffer(
-                pBuffer + iBufferBegin, rIntegrand.bufferSize(rTile.inContext));
+                pBuffer + iBufferBegin, rTile.bufferSize);
             const std::span<typename TIntegrand::Value> result(
                 pBuffer + iBufferBegin + maxBufferSize, rTile.outputCount);
             pQuadraturePoints[iQuadraturePoint].evaluate(
@@ -178,10 +178,7 @@ void SYCLIntegrandProcessor<Dim, TIntegrand, TQD>::execute(
     for (const auto& rCell : rCells) {
         for (std::size_t iTile = 0ul; iTile < rCell.tileCount; ++iTile) {
             const auto& rTile = rTiles[rCell.iTileBegin + iTile];
-            maxBufferSize =
-                std::max(maxBufferSize,
-                         static_cast<std::size_t>(
-                             rCell.integrand.bufferSize(rTile.inContext)));
+            maxBufferSize = std::max(maxBufferSize, rTile.bufferSize);
             maxResultSize = std::max(maxResultSize, rTile.outputCount);
         }
     }

@@ -71,9 +71,10 @@ template <unsigned Dim> class BasisMask {
                           std::span<Value> out) const noexcept;
 
     /// @brief Invoke @p callback for every active entry.
-    /// @details The callback is invoked as @p callback(flatIndex, localIndex), where
-    ///          @p flatIndex is the local flat index and @p localIndex is the decoded
-    ///          local multi-index. Entries are visited in ascending flat-index order.
+    /// @details The callback is invoked as @p callback(flatIndex, index), where
+    ///          @p flatIndex is the local flat index and @p index is the global
+    ///          multi-index (local index plus this mask's offset). Entries are
+    ///          visited in ascending local flat-index order.
     template <class TCallback>
     constexpr void forEachActive(TCallback&& callback) const;
 
