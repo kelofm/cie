@@ -47,7 +47,9 @@ CiE is a superproject consisting of several subprojects located either in `libra
 ## Build
 
 The default build command is:
-`./build.sh -c acpp -t RelWithDebInfo -a cieutils -a linalg -a geo -a fem -a fem_examples`
+```bash
+./build.sh -c acpp -t RelWithDebInfo -a cieutils -a linalg -a geo -a fem -a fem_examples`
+```
 
 This script can be queries for help (`-h`). You can select a different compiler, choose a build type, pick which subprojects to compile, etc.
 
@@ -56,6 +58,10 @@ This script can be queries for help (`-h`). You can select a different compiler,
 Each project in `libraries` has an associated executable testrunner (`*_testrunner`). All tests in those should pass, except the ones marked as expected failures. All executables, including testrunners, get built to `build/bin`.
 
 Currently, `poisson2D` from `fem_examples` is the most comprehensive program within this repository. As a system test, run and compare its results (files, `stdout`, performance, etc.) with earlier ones.
+
+```bash
+build/bin/poisson2D executables/fem_examples/src/poisson2D/config.json
+```
 
 ## Executables
 

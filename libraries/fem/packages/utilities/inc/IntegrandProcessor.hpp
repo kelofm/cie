@@ -42,6 +42,9 @@ class IntegrandProcessor {
 
     virtual ~IntegrandProcessor();
 
+    /// @details If a cell has an `activeContext()` method returning either Context or InContext,
+    ///          that context is tiled. Otherwise the complete context bounds are used. Each input
+    ///          context is tiled independently and all tile combinations are evaluated.
     template <CellLike TCell,
               QuadratureRuleFactoryLike<TCell, TQuadraturePointData>
                   TQuadratureRuleFactory,
@@ -51,9 +54,6 @@ class IntegrandProcessor {
                   void,
                   std::span<const VertexID>,
                   std::span<const typename TIntegrand::Value>> TIntegralSink>
-    /// @details If a cell has an `activeContext()` method returning either Context or InContext,
-    ///          that context is tiled. Otherwise the complete context bounds are used. Each input
-    ///          context is tiled independently and all tile combinations are evaluated.
     void process(std::span<const TCell> cells,
                  Ref<const TQuadratureRuleFactory> rQuadratureRuleFactory,
                  TIntegrandFactory&& rIntegrandFactory,

@@ -18,13 +18,11 @@
 #include <optional>
 #include <vector>
 
-
 namespace cie::fem {
-
 
 /// @brief Data structure common to the entire refinement-tree based mesh.
 class MeshData : public MeshBase<Ansatz> {
-public:
+    public:
     using DomainData = Scalar;
 
     using Tree = HpTree<Dimension>;
@@ -33,27 +31,19 @@ public:
 
     MeshData();
 
-    MeshData(
-        RightRef<Ansatz> rAnsatzSpace,
-        RightRef<std::vector<std::pair<DomainData,std::vector<Scalar>>>> domainTriangles,
-        std::span<const std::pair<DomainData,Scalar>> domainMap,
-        Ref<const cie::io::JSONObject> rConfiguration);
+    MeshData(RightRef<Ansatz> rAnsatzSpace,
+             RightRef<std::vector<std::pair<DomainData, std::vector<Scalar>>>>
+                 domainTriangles,
+             std::span<const std::pair<DomainData, Scalar>> domainMap,
+             Ref<const cie::io::JSONObject> rConfiguration);
 
-    KDTreeQuadraturePointFactory<
-        Dimension,
-        Scalar,
-        Cell,
-        Scalar
-    > makeQuadratureRule(Ref<const Cell> rCell) const;
+    [[nodiscard]] KDTreeQuadraturePointFactory<Dimension, Scalar, Cell, Scalar>
+    makeQuadratureRule(Ref<const Cell> rCell) const;
 
-    void subdomain(
-        std::span<const Scalar> points,
-        std::span<DomainData> subdomains) const;
+    void subdomain(std::span<const Scalar> points,
+                   std::span<DomainData> subdomains) const;
 
-    std::span<const std::pair<
-        DomainData,
-        Scalar>
-    > domainMap() const noexcept;
+    std::span<const std::pair<DomainData, Scalar>> domainMap() const noexcept;
 
     void setCells(RightRef<std::vector<Cell>> rCells) noexcept;
 
@@ -64,22 +54,18 @@ public:
 
     [[nodiscard]] Space& space();
 
-    std::span<const std::pair<
-        DomainData,
-        std::vector<Scalar>>
-    > domainTriangles() const noexcept {
-            return _domainTriangles;
+    std::span<const std::pair<DomainData, std::vector<Scalar>>>
+    domainTriangles() const noexcept {
+        return _domainTriangles;
     }
 
     [[nodiscard]] constexpr std::span<const Cell> cells() const noexcept {
         return _cells;
     }
 
-    [[nodiscard]] constexpr std::span<Cell> cells() noexcept {
-        return _cells;
-    }
+    [[nodiscard]] constexpr std::span<Cell> cells() noexcept { return _cells; }
 
-private:
+    private:
     friend struct io::GraphML::Serializer<MeshData>;
 
     friend struct io::GraphML::Deserializer<MeshData>;
@@ -87,17 +73,11 @@ private:
     /// @brief Set of quadrature points for a default local hypercube.
     /// @details These quadrature points are used while constructing
     ///          cell-specific quadrature rules.
-    std::vector<QuadraturePoint<Dimension,Scalar,Scalar>> _quadraturePointSet;
+    std::vector<QuadraturePoint<Dimension, Scalar, Scalar>> _quadraturePointSet;
 
-    std::vector<std::pair<
-        DomainData,
-        std::vector<Scalar>>
-    > _domainTriangles;
+    std::vector<std::pair<DomainData, std::vector<Scalar>>> _domainTriangles;
 
-    std::vector<std::pair<
-        DomainData,
-        Scalar>
-    > _domainMap;
+    std::vector<std::pair<DomainData, Scalar>> _domainMap;
 
     std::vector<Cell> _cells;
 
@@ -116,8 +96,7 @@ private:
 
     std::optional<Space> _space;
 
-    std::array<unsigned,2> _treeDepthRange;
+    std::array<unsigned, 2> _treeDepthRange;
 }; // class MeshData
-
 
 } // namespace cie::fem
