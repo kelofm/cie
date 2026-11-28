@@ -15,6 +15,18 @@ CIE_TEST_CASE("Polynomial", "[maths]") {
     CIE_TEST_CASE_INIT("Polynomial")
 
     {
+        CIE_TEST_CASE_INIT("affine composition")
+        const Polynomial<double> polynomial(
+            Polynomial<double>::Coefficients {1.0, 1.0, 1.0});
+        const auto composed = composeAffine(polynomial, 2.0, 3.0);
+        const auto coefficients = composed.coefficients();
+        CIE_TEST_REQUIRE(coefficients.size() == 3);
+        CIE_TEST_CHECK(coefficients[0] == Approx(13.0));
+        CIE_TEST_CHECK(coefficients[1] == Approx(14.0));
+        CIE_TEST_CHECK(coefficients[2] == Approx(4.0));
+    }
+
+    {
         CIE_TEST_CASE_INIT("dynamic")
         double result;
 

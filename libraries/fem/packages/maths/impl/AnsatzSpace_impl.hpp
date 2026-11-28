@@ -19,208 +19,22 @@ namespace cie::fem::maths {
 
 namespace impl {
 
-/// @brief A struct defining the buffer layout of the dynamic version of @ref AnsatzSpace.
-/// @details Assuming the ansatz set consists of @p n functions, the buffer layout of @ref AnsatzSpace looks like this:
-///          @code
-///          | _ _ _ | _ _ _ |
-///              ^       ^
-///              |       |
-///              |       + nested buffer required by the ansatz set (max)
-///              + buffer for the values of the basis functions (@p n scalars)
-///          @endcode
-template <class TScalarExpression, unsigned Dimension> struct AnsatzTraits {
-    using Value = typename TScalarExpression::Value;
+/// @brief Total number of scalar entries in per-axis function sets.
+template <class TSets> std::size_t totalSize(const TSets& rSets) noexcept {
+    std::size_t total = 0ul;
+    for (const auto& rSet : rSets)
+        total += rSet.size();
+    return total;
+}
 
-    static constexpr std::size_t ansatzBufferOffset(
-        [[maybe_unused]] std::span<const TScalarExpression> set) noexcept {
-        return 0u;
-    }
-
-    static constexpr std::size_t
-    ansatzBufferSize(std::span<const TScalarExpression> set) noexcept {
-        return Dimension * std::accumulate(set.begin(),
-                                           set.end(),
-                                           0u,
-                                           [](unsigned left,
-                                              Ref<const TScalarExpression> f) {
-                                               return left + f.size();
-                                           });
-    }
-
-    static constexpr std::size_t
-    nestedBufferOffset(std::span<const TScalarExpression> set) noexcept {
-        return AnsatzTraits::ansatzBufferOffset(set) +
-               AnsatzTraits::ansatzBufferSize(set);
-    }
-
-    static constexpr std::size_t
-    nestedBufferSize(std::span<const TScalarExpression> set) noexcept {
-        return set.empty()
-                   ? 0ul
-                   : std::max_element(set.begin(),
-                                      set.end(),
-                                      [](Ref<const TScalarExpression> left,
-                                         Ref<const TScalarExpression> right) {
-                                          return left.bufferSize() <
-                                                 right.bufferSize();
-                                      })
-                         ->bufferSize();
-    }
-
-    static constexpr std::size_t
-    bufferSize(std::span<const TScalarExpression> set) noexcept {
-        return AnsatzTraits::nestedBufferOffset(set) +
-               AnsatzTraits::nestedBufferSize(set);
-    }
-
-    static constexpr typename ExpressionTraits<Value>::Span getAnsatzBuffer(
-        std::span<const TScalarExpression> set,
-        typename ExpressionTraits<Value>::BufferSpan buffer) noexcept {
-        return typename ExpressionTraits<Value>::Span(
-            buffer.data() + AnsatzTraits::ansatzBufferOffset(set),
-            AnsatzTraits::ansatzBufferSize(set));
-    }
-
-    static constexpr typename ExpressionTraits<Value>::Span getNestedBuffer(
-        std::span<const TScalarExpression> set,
-        typename ExpressionTraits<Value>::BufferSpan buffer) noexcept {
-        return typename ExpressionTraits<Value>::Span(
-            buffer.data() + AnsatzTraits::nestedBufferOffset(set),
-            AnsatzTraits::nestedBufferSize(set));
-    }
-}; // struct AnsatzTraits
-
-/// @brief A struct defining the buffer layout of the dynamic version of @ref AnsatzSpaceDerivative.
-/// @details Assuming the ansatz set consists of @p n functions, the buffer layout of @ref AnsatzSpaceDerivative looks like this:
-///          @code
-///          | _ _ _ | _ _ _ | _ _ _ |
-///              ^       ^       ^
-///              |       |       |
-///              |       |       + nested buffer required by the ansatz set and its derivative (max)
-///              |       + buffer for the values of ansatz
-///              + buffer for the values of the basis functions (@p n scalars)
-///          @endcode
-template <class TScalarExpression, unsigned Dimension>
-struct AnsatzDerivativeTraits {
-    using Value = typename TScalarExpression::Value;
-
-    static constexpr std::size_t ansatzBufferOffset(
-        [[maybe_unused]] std::span<const TScalarExpression> set,
-        [[maybe_unused]] std::span<const typename TScalarExpression::Derivative>
-            derivativeSet) noexcept {
-        return 0u;
-    }
-
-    static constexpr std::size_t ansatzBufferSize(
-        std::span<const TScalarExpression> set,
-        [[maybe_unused]] std::span<const typename TScalarExpression::Derivative>
-            derivativeSet) noexcept {
-        return Dimension * std::accumulate(set.begin(),
-                                           set.end(),
-                                           0u,
-                                           [](unsigned left,
-                                              Ref<const TScalarExpression> f) {
-                                               return left + f.size();
-                                           });
-    }
-
-    static constexpr std::size_t derivativeBufferOffset(
-        std::span<const TScalarExpression> set,
-        std::span<const typename TScalarExpression::Derivative>
-            derivativeSet) noexcept {
-        return AnsatzDerivativeTraits::ansatzBufferOffset(set, derivativeSet) +
-               AnsatzDerivativeTraits::ansatzBufferSize(set, derivativeSet);
-    }
-
-    static constexpr std::size_t derivativeBufferSize(
-        [[maybe_unused]] std::span<const TScalarExpression> set,
-        std::span<const typename TScalarExpression::Derivative>
-            derivativeSet) noexcept {
-        return Dimension *
-               std::accumulate(
-                   derivativeSet.begin(),
-                   derivativeSet.end(),
-                   0u,
-                   [](unsigned left,
-                      Ref<const typename TScalarExpression::Derivative> f) {
-                       return left + f.size();
-                   });
-    }
-
-    static constexpr std::size_t
-    nestedBufferOffset(std::span<const TScalarExpression> set,
-                       std::span<const typename TScalarExpression::Derivative>
-                           derivativeSet) noexcept {
-        return AnsatzDerivativeTraits::derivativeBufferOffset(set,
-                                                              derivativeSet) +
-               AnsatzDerivativeTraits::derivativeBufferSize(set, derivativeSet);
-    }
-
-    static constexpr std::size_t
-    nestedBufferSize(std::span<const TScalarExpression> set,
-                     std::span<const typename TScalarExpression::Derivative>
-                         derivativeSet) noexcept {
-        return std::max<unsigned>(
-            set.empty()
-                ? 0u
-                : std::max_element(set.begin(),
-                                   set.end(),
-                                   [](Ref<const TScalarExpression> left,
-                                      Ref<const TScalarExpression> right) {
-                                       return left.bufferSize() <
-                                              right.bufferSize();
-                                   })
-                      ->bufferSize(),
-            derivativeSet.empty()
-                ? 0u
-                : std::max_element(derivativeSet.begin(),
-                                   derivativeSet.end(),
-                                   [](Ref<const TScalarExpression> left,
-                                      Ref<const TScalarExpression> right) {
-                                       return left.bufferSize() <
-                                              right.bufferSize();
-                                   })
-                      ->bufferSize());
-    }
-
-    static constexpr std::size_t
-    bufferSize(std::span<const TScalarExpression> set,
-               std::span<const typename TScalarExpression::Derivative>
-                   derivativeSet) noexcept {
-        return AnsatzDerivativeTraits::nestedBufferOffset(set, derivativeSet) +
-               AnsatzDerivativeTraits::nestedBufferSize(set, derivativeSet);
-    }
-
-    static constexpr typename ExpressionTraits<Value>::Span getAnsatzBuffer(
-        std::span<const TScalarExpression> set,
-        std::span<const typename TScalarExpression::Derivative> derivativeSet,
-        typename ExpressionTraits<Value>::BufferSpan buffer) noexcept {
-        return typename ExpressionTraits<Value>::Span(
-            buffer.data() +
-                AnsatzDerivativeTraits::ansatzBufferOffset(set, derivativeSet),
-            AnsatzDerivativeTraits::ansatzBufferSize(set, derivativeSet));
-    }
-
-    static constexpr typename ExpressionTraits<Value>::Span getDerivativeBuffer(
-        std::span<const TScalarExpression> set,
-        std::span<const typename TScalarExpression::Derivative> derivativeSet,
-        typename ExpressionTraits<Value>::BufferSpan buffer) noexcept {
-        return typename ExpressionTraits<Value>::Span(
-            buffer.data() + AnsatzDerivativeTraits::derivativeBufferOffset(
-                                set, derivativeSet),
-            AnsatzDerivativeTraits::derivativeBufferSize(set, derivativeSet));
-    }
-
-    static constexpr typename ExpressionTraits<Value>::Span getNestedBuffer(
-        std::span<const TScalarExpression> set,
-        std::span<const typename TScalarExpression::Derivative> derivativeSet,
-        typename ExpressionTraits<Value>::BufferSpan buffer) noexcept {
-        return typename ExpressionTraits<Value>::Span(
-            buffer.data() +
-                AnsatzDerivativeTraits::nestedBufferOffset(set, derivativeSet),
-            AnsatzDerivativeTraits::nestedBufferSize(set, derivativeSet));
-    }
-}; // struct AnsatzTraits
+/// @brief Largest internal buffer required by any function in the sets.
+template <class TSets> std::size_t maxBufferSize(const TSets& rSets) noexcept {
+    std::size_t maxSize = 0ul;
+    for (const auto& rSet : rSets)
+        for (const auto& rFunction : rSet)
+            maxSize = std::max(maxSize, static_cast<std::size_t>(rFunction.bufferSize()));
+    return maxSize;
+}
 
 } // namespace impl
 
@@ -228,11 +42,22 @@ struct AnsatzDerivativeTraits {
 
 template <class TScalarExpression, unsigned Dim, std::size_t SetSize>
 constexpr AnsatzSpaceDerivativeView<TScalarExpression, Dim, SetSize>::
-    AnsatzSpaceDerivativeView() noexcept
-    : _ansatzSet(static_cast<const TScalarExpression*>(nullptr), SetSize)
-    , _derivativeSet(
-          static_cast<const typename TScalarExpression::Derivative*>(nullptr),
-          SetSize) {}
+    AnsatzSpaceDerivativeView() noexcept {
+    for (unsigned axis = 0u; axis < Dim; ++axis) {
+        if constexpr (hasStaticBasis) {
+            _ansatzSets[axis] = SetSpan(
+                static_cast<const TScalarExpression*>(nullptr),
+                SetSize);
+            _derivativeSets[axis] = DerivativeSetSpan(
+                static_cast<const typename TScalarExpression::Derivative*>(
+                    nullptr),
+                SetSize);
+        } else {
+            _ansatzSets[axis] = SetSpan{};
+            _derivativeSets[axis] = DerivativeSetSpan{};
+        }
+    }
+}
 
 template <class TScalarExpression, unsigned Dim, std::size_t SetSize>
 constexpr AnsatzSpaceDerivativeView<TScalarExpression, Dim, SetSize>::
@@ -240,20 +65,46 @@ constexpr AnsatzSpaceDerivativeView<TScalarExpression, Dim, SetSize>::
         std::span<const TScalarExpression, SetSize> ansatzSet,
         std::span<const typename TScalarExpression::Derivative, SetSize>
             derivativeSet) noexcept
-    requires(hasStaticBasis)
-    : _ansatzSet(ansatzSet)
-    , _derivativeSet(derivativeSet) {}
+    requires(hasStaticBasis) {
+    for (unsigned axis = 0u; axis < Dim; ++axis) {
+        _ansatzSets[axis] = ansatzSet;
+        _derivativeSets[axis] = derivativeSet;
+    }
+}
 
 template <class TScalarExpression, unsigned Dim, std::size_t SetSize>
 AnsatzSpaceDerivativeView<TScalarExpression, Dim, SetSize>::
     AnsatzSpaceDerivativeView(
         std::span<const TScalarExpression> ansatzSet,
         std::span<const typename TScalarExpression::Derivative> derivativeSet)
-    requires(!hasStaticBasis)
-    : _ansatzSet(ansatzSet)
-    , _derivativeSet(derivativeSet) {
-    assert(_derivativeSet.size() == _ansatzSet.size());
+    requires(!hasStaticBasis) {
+    assert(derivativeSet.size() == ansatzSet.size());
+    for (unsigned axis = 0u; axis < Dim; ++axis) {
+        _ansatzSets[axis] = ansatzSet;
+        _derivativeSets[axis] = derivativeSet;
+    }
 }
+
+template <class TScalarExpression, unsigned Dim, std::size_t SetSize>
+AnsatzSpaceDerivativeView<TScalarExpression, Dim, SetSize>::
+    AnsatzSpaceDerivativeView(
+        std::array<SetSpan, Dim> ansatzSets,
+        std::array<DerivativeSetSpan, Dim> derivativeSets)
+    requires(!hasStaticBasis)
+    : _ansatzSets(ansatzSets)
+    , _derivativeSets(derivativeSets) {
+    for (unsigned axis = 0u; axis < Dim; ++axis)
+        assert(_derivativeSets[axis].size() == _ansatzSets[axis].size());
+}
+
+template <class TScalarExpression, unsigned Dim, std::size_t SetSize>
+constexpr AnsatzSpaceDerivativeView<TScalarExpression, Dim, SetSize>::
+    AnsatzSpaceDerivativeView(
+        std::array<SetSpan, Dim> ansatzSets,
+        std::array<DerivativeSetSpan, Dim> derivativeSets) noexcept
+    requires(hasStaticBasis)
+    : _ansatzSets(ansatzSets)
+    , _derivativeSets(derivativeSets) {}
 
 /// @name Common Expression Interface
 /// @{
@@ -284,94 +135,100 @@ void AnsatzSpaceDerivativeView<TScalarExpression, Dim, SetSize>::evaluate(
     BufferSpan buffer,
     Ref<const InContext> rInContext) const {
     Ref<const Context> rContext = rInContext.front();
-    const unsigned setSize = _ansatzSet.size();
 
     // Santity checks.
     assert(in.size() == Dim);
-    assert(setSize == _derivativeSet.size());
     assert(out.size() == this->size(rContext));
     assert(this->bufferSize(rContext) <= buffer.size());
 
     // Declare required buffers that will be filled
-    // depending on whether the ansatz set is dynamically
-    // sized.
+    // depending on whether the ansatz set is dynamically sized.
     Span ansatzBuffer, derivativeBuffer;
     BufferSpan nestedBuffer;
 
+    constexpr std::size_t staticValueCount = Dim * SetSize;
     constexpr std::size_t staticNestedBufferSize = std::max<std::size_t>(
         StaticExpressionSize<TScalarExpression>::bufferSize(),
         StaticExpressionSize<
             typename TScalarExpression::Derivative>::bufferSize());
     [[maybe_unused]] std::array<typename TScalarExpression::Value,
-                                Dim * SetSize> ansatzBufferArray,
+                                staticValueCount> ansatzBufferArray,
         derivativeBufferArray;
     [[maybe_unused]] std::array<typename BufferSpan::value_type,
                                 staticNestedBufferSize> nestedBufferArray;
 
     // Set the required buffers.
+    std::size_t valueCount = 0ul;
+    std::size_t derivativeCount = 0ul;
     if constexpr (hasStaticBasis) {
         ansatzBuffer = ansatzBufferArray;
         derivativeBuffer = derivativeBufferArray;
         nestedBuffer = nestedBufferArray;
+        valueCount = staticValueCount;
+        derivativeCount = staticValueCount;
     } else {
-        ansatzBuffer =
-            impl::AnsatzDerivativeTraits<TScalarExpression,
-                                         Dim>::getAnsatzBuffer(_ansatzSet,
-                                                               _derivativeSet,
-                                                               buffer);
-        derivativeBuffer =
-            impl::AnsatzDerivativeTraits<TScalarExpression, Dim>::
-                getDerivativeBuffer(_ansatzSet, _derivativeSet, buffer);
-        nestedBuffer =
-            impl::AnsatzDerivativeTraits<TScalarExpression,
-                                         Dim>::getNestedBuffer(_ansatzSet,
-                                                               _derivativeSet,
-                                                               buffer);
+        valueCount = impl::totalSize(_ansatzSets);
+        derivativeCount = impl::totalSize(_derivativeSets);
+        ansatzBuffer = Span(buffer.data(), valueCount);
+        derivativeBuffer = Span(buffer.data() + valueCount, derivativeCount);
+        nestedBuffer = BufferSpan(
+            buffer.data() + valueCount + derivativeCount,
+            buffer.data() + buffer.size());
     }
 
-    // Fill the value and derivative buffers
+    // Precompute the offset of every axis's function block.
+    std::array<std::size_t, Dim> valueOffsets, derivativeOffsets;
+    {
+        std::size_t offset = 0ul;
+        for (unsigned axis = 0u; axis < Dim; ++axis) {
+            valueOffsets[axis] = offset;
+            offset += _ansatzSets[axis].size();
+        }
+
+        offset = 0ul;
+        for (unsigned axis = 0u; axis < Dim; ++axis) {
+            derivativeOffsets[axis] = offset;
+            offset += _derivativeSets[axis].size();
+        }
+    }
+
+    // Fill the value and derivative buffers.
     {
         Ptr<Value> pValue = ansatzBuffer.data();
         Ptr<Value> pDerivative = derivativeBuffer.data();
 
-        for (auto c : in) {
-            ConstSpan scalarIn{&c, 1};
-            for (const auto& rScalarExpression : _ansatzSet) {
+        for (unsigned axis = 0u; axis < Dim; ++axis) {
+            ConstSpan scalarIn{in.data() + axis, 1};
+            for (const auto& rScalarExpression : _ansatzSets[axis]) {
                 rScalarExpression.evaluate(
                     scalarIn,
                     {pValue, 1},
                     {nestedBuffer.data(), rScalarExpression.size()});
                 ++pValue;
             } // for rScalarExpression in ansatzSet
-            for (const auto& rScalarExpression : _derivativeSet) {
+            for (const auto& rScalarExpression : _derivativeSets[axis]) {
                 rScalarExpression.evaluate(
                     scalarIn,
                     {pDerivative, 1},
                     {nestedBuffer.data(), rScalarExpression.size()});
                 ++pDerivative;
             } // for rScalarExpression in derivativeSet
-        } // for component in arguments
+        } // for axis
     } // fill the value and derivative buffers
 
-    // Compute the modified outer product
+    // Compute the modified outer product.
     auto itOut = out.data();
-    for (unsigned iDerivative = 0; iDerivative < Dim; ++iDerivative) {
+    for (unsigned iDerivative = 0u; iDerivative < Dim; ++iDerivative) {
         rContext.forEachActive([&](typename Context::Value,
                                    Ref<const typename Context::Shape> rIndex) {
             *itOut = static_cast<Value>(1);
-            unsigned iIndex = 0;
-
-            // First loop through the value buffer until the derivative index is hit.
-            for (; iIndex < iDerivative; ++iIndex)
-                *itOut *= ansatzBuffer[rIndex[iIndex] + iIndex * setSize];
-
-            // Then, use the derivative.
-            *itOut *= derivativeBuffer[rIndex[iIndex] + iIndex * setSize];
-
-            // Finally, loop through the rest of the value buffer.
-            for (++iIndex; iIndex < Dim; ++iIndex)
-                *itOut *= ansatzBuffer[rIndex[iIndex] + iIndex * setSize];
-
+            for (unsigned axis = 0u; axis < Dim; ++axis) {
+                if (axis == iDerivative)
+                    *itOut *= derivativeBuffer[derivativeOffsets[axis]
+                                               + rIndex[axis]];
+                else
+                    *itOut *= ansatzBuffer[valueOffsets[axis] + rIndex[axis]];
+            } // for axis
             ++itOut;
         });
     } // for iDerivative in range(Dim)
@@ -386,7 +243,10 @@ unsigned AnsatzSpaceDerivativeView<TScalarExpression, Dim, SetSize>::size()
     const noexcept
     requires(!hasStaticBasis)
 {
-    return intPow(_ansatzSet.size(), Dim) * Dim;
+    unsigned size = Dim;
+    for (const auto& rSet : _ansatzSets)
+        size *= static_cast<unsigned>(rSet.size());
+    return size;
 }
 
 template <class TScalarExpression, unsigned Dim, std::size_t SetSize>
@@ -395,8 +255,11 @@ AnsatzSpaceDerivativeView<TScalarExpression, Dim, SetSize>::bufferSize()
     const noexcept
     requires(!hasStaticBasis)
 {
-    return impl::AnsatzDerivativeTraits<TScalarExpression, Dim>::bufferSize(
-        _ansatzSet, _derivativeSet);
+    return static_cast<unsigned>(
+        impl::totalSize(_ansatzSets)
+        + impl::totalSize(_derivativeSets)
+        + std::max(impl::maxBufferSize(_ansatzSets),
+                   impl::maxBufferSize(_derivativeSets)));
 }
 
 template <class TScalarExpression, unsigned Dim, std::size_t SetSize>
@@ -412,8 +275,7 @@ unsigned AnsatzSpaceDerivativeView<TScalarExpression, Dim, SetSize>::bufferSize(
     Ref<const InContext>) const noexcept
     requires(!hasStaticBasis)
 {
-    return impl::AnsatzDerivativeTraits<TScalarExpression, Dim>::bufferSize(
-        _ansatzSet, _derivativeSet);
+    return this->bufferSize();
 }
 
 template <class TSE, unsigned D, std::size_t SS>
@@ -422,9 +284,9 @@ AnsatzSpaceDerivativeView<TSE, D, SS>::contextBounds() const noexcept
     requires(!hasStaticBasis)
 {
     std::array<typename Context::Value, D> out;
-    std::fill(out.begin(),
-              out.end(),
-              static_cast<typename Context::Value>(_ansatzSet.size()));
+    for (unsigned axis = 0u; axis < D; ++axis)
+        out[axis] = static_cast<typename Context::Value>(
+            _ansatzSets[axis].size());
     return out;
 }
 
@@ -501,7 +363,15 @@ std::span<const TScalarExpression> constexpr AnsatzSpaceDerivativeView<
     TScalarExpression,
     Dim,
     SetSize>::ansatzSet() const noexcept {
-    return _ansatzSet;
+    return _ansatzSets.front();
+}
+
+template <class TScalarExpression, unsigned Dim, std::size_t SetSize>
+std::span<const TScalarExpression> constexpr AnsatzSpaceDerivativeView<
+    TScalarExpression,
+    Dim,
+    SetSize>::ansatzSet(unsigned axis) const noexcept {
+    return _ansatzSets[axis];
 }
 
 template <class TScalarExpression, unsigned Dim, std::size_t SetSize>
@@ -510,7 +380,14 @@ std::span<const typename TScalarExpression::
                                                               Dim,
                                                               SetSize>::
     derivativeSet() const noexcept {
-    return _derivativeSet;
+    return _derivativeSets.front();
+}
+
+template <class TScalarExpression, unsigned Dim, std::size_t SetSize>
+std::span<const typename TScalarExpression::Derivative> constexpr
+    AnsatzSpaceDerivativeView<TScalarExpression, Dim, SetSize>::derivativeSet(
+        unsigned axis) const noexcept {
+    return _derivativeSets[axis];
 }
 
 template <class TE, unsigned D, std::size_t S, class TA>
@@ -522,10 +399,16 @@ constexpr AnsatzSpaceDerivative<TE, D, S, TA>::AnsatzSpaceDerivative(
 template <class TE, unsigned D, std::size_t S, class TA>
 AnsatzSpaceDerivative<TE, D, S, TA>::AnsatzSpaceDerivative(
     Ref<const TA> rAllocator) noexcept
-    requires(!hasStaticBasis)
-    : _ansatzSet(rAllocator)
-    , _derivativeSet(typename std::allocator_traits<TA>::template rebind_alloc<
-                     typename TE::Derivative>(rAllocator)) {}
+    requires(!hasStaticBasis) {
+    using DerivativeAllocator =
+        typename std::allocator_traits<TA>::template rebind_alloc<
+            typename TE::Derivative>;
+    for (unsigned axis = 0u; axis < D; ++axis) {
+        _ansatzSets[axis] = AnsatzSet(rAllocator);
+        _derivativeSets[axis] = DerivativeSet(
+            DerivativeAllocator(rAllocator));
+    }
+}
 
 template <class TScalarExpression,
           unsigned Dim,
@@ -536,13 +419,15 @@ constexpr AnsatzSpaceDerivative<TScalarExpression, Dim, SetSize, TAllocator>::
                           Ref<const TAllocator> rAllocator) noexcept
     requires(hasStaticBasis)
     : AnsatzSpaceDerivative(rAllocator) {
-    std::copy_n(ansatzSet.data(), SetSize, _ansatzSet.data());
-    std::transform(_ansatzSet.begin(),
-                   _ansatzSet.end(),
-                   _derivativeSet.begin(),
-                   [](Ref<const TScalarExpression> rAnsatzFunction) {
-                       return rAnsatzFunction.makeDerivative();
-                   });
+    for (unsigned axis = 0u; axis < Dim; ++axis) {
+        std::copy_n(ansatzSet.data(), SetSize, _ansatzSets[axis].data());
+        std::transform(_ansatzSets[axis].begin(),
+                       _ansatzSets[axis].end(),
+                       _derivativeSets[axis].begin(),
+                       [](Ref<const TScalarExpression> rAnsatzFunction) {
+                           return rAnsatzFunction.makeDerivative();
+                       });
+    }
 }
 
 template <class TScalarExpression,
@@ -552,8 +437,8 @@ template <class TScalarExpression,
 AnsatzSpaceDerivative<TScalarExpression, Dim, SetSize, TAllocator>::
     AnsatzSpaceDerivative(AnsatzSpaceDerivative&& rRhs) noexcept
     requires(!hasStaticBasis)
-    : _ansatzSet(std::move(rRhs._ansatzSet))
-    , _derivativeSet(std::move(rRhs._derivativeSet)) {}
+    : _ansatzSets(std::move(rRhs._ansatzSets))
+    , _derivativeSets(std::move(rRhs._derivativeSets)) {}
 
 template <class TScalarExpression,
           unsigned Dim,
@@ -562,8 +447,8 @@ template <class TScalarExpression,
 constexpr AnsatzSpaceDerivative<TScalarExpression, Dim, SetSize, TAllocator>::
     AnsatzSpaceDerivative(AnsatzSpaceDerivative&& rRhs) noexcept
     requires(hasStaticBasis)
-    : _ansatzSet(rRhs._ansatzSet)
-    , _derivativeSet(rRhs._derivativeSet) {}
+    : _ansatzSets(rRhs._ansatzSets)
+    , _derivativeSets(rRhs._derivativeSets) {}
 
 template <class TScalarExpression,
           unsigned Dim,
@@ -574,14 +459,62 @@ AnsatzSpaceDerivative<TScalarExpression, Dim, SetSize, TAllocator>::
                           Ref<const TAllocator> rAllocator)
     requires(!hasStaticBasis)
     : AnsatzSpaceDerivative(rAllocator) {
-    _ansatzSet.insert(_ansatzSet.end(), ansatzSet.begin(), ansatzSet.end());
-    _derivativeSet.resize(ansatzSet.size());
-    std::transform(_ansatzSet.begin(),
-                   _ansatzSet.end(),
-                   _derivativeSet.begin(),
-                   [](Ref<const TScalarExpression> rAnsatzFunction) {
-                       return rAnsatzFunction.makeDerivative();
-                   });
+    for (unsigned axis = 0u; axis < Dim; ++axis) {
+        _ansatzSets[axis].insert(_ansatzSets[axis].end(),
+                                 ansatzSet.begin(),
+                                 ansatzSet.end());
+        _derivativeSets[axis].resize(ansatzSet.size());
+        std::transform(_ansatzSets[axis].begin(),
+                       _ansatzSets[axis].end(),
+                       _derivativeSets[axis].begin(),
+                       [](Ref<const TScalarExpression> rAnsatzFunction) {
+                           return rAnsatzFunction.makeDerivative();
+                       });
+    }
+}
+
+template <class TScalarExpression,
+          unsigned Dim,
+          std::size_t SetSize,
+          class TAllocator>
+AnsatzSpaceDerivative<TScalarExpression, Dim, SetSize, TAllocator>::
+    AnsatzSpaceDerivative(std::array<AnsatzSet, Dim>&& rSets,
+                          Ref<const TAllocator> rAllocator)
+    requires(!hasStaticBasis)
+    : _ansatzSets(std::move(rSets))
+    , _derivativeSets() {
+    using DerivativeAllocator =
+        typename std::allocator_traits<TAllocator>::template rebind_alloc<
+            typename TScalarExpression::Derivative>;
+    for (unsigned axis = 0u; axis < Dim; ++axis) {
+        _derivativeSets[axis] = DerivativeSet(DerivativeAllocator(rAllocator));
+        _derivativeSets[axis].reserve(_ansatzSets[axis].size());
+        std::transform(_ansatzSets[axis].begin(),
+                       _ansatzSets[axis].end(),
+                       std::back_inserter(_derivativeSets[axis]),
+                       [](Ref<const TScalarExpression> rAnsatzFunction) {
+                           return rAnsatzFunction.makeDerivative();
+                       });
+    }
+}
+
+template <class TScalarExpression,
+          unsigned Dim,
+          std::size_t SetSize,
+          class TAllocator>
+constexpr AnsatzSpaceDerivative<TScalarExpression, Dim, SetSize, TAllocator>::
+    AnsatzSpaceDerivative(std::array<AnsatzSet, Dim>&& rSets,
+                          Ref<const TAllocator>)
+    noexcept
+    requires(hasStaticBasis)
+    : _ansatzSets(std::move(rSets)) {
+    for (unsigned axis = 0u; axis < Dim; ++axis)
+        std::transform(_ansatzSets[axis].begin(),
+                       _ansatzSets[axis].end(),
+                       _derivativeSets[axis].begin(),
+                       [](Ref<const TScalarExpression> rAnsatzFunction) {
+                           return rAnsatzFunction.makeDerivative();
+                       });
 }
 
 template <class TScalarExpression,
@@ -591,8 +524,8 @@ template <class TScalarExpression,
 AnsatzSpaceDerivative<TScalarExpression, Dim, SetSize, TAllocator>::
     AnsatzSpaceDerivative(const AnsatzSpaceDerivative& rRhs)
     requires(!hasStaticBasis)
-    : _ansatzSet(rRhs._ansatzSet)
-    , _derivativeSet(rRhs._derivativeSet) {}
+    : _ansatzSets(rRhs._ansatzSets)
+    , _derivativeSets(rRhs._derivativeSets) {}
 
 template <class TScalarExpression,
           unsigned Dim,
@@ -601,8 +534,8 @@ template <class TScalarExpression,
 constexpr AnsatzSpaceDerivative<TScalarExpression, Dim, SetSize, TAllocator>::
     AnsatzSpaceDerivative(const AnsatzSpaceDerivative& rRhs) noexcept
     requires(hasStaticBasis)
-    : _ansatzSet(rRhs._ansatzSet)
-    , _derivativeSet(rRhs._derivativeSet) {}
+    : _ansatzSets(rRhs._ansatzSets)
+    , _derivativeSets(rRhs._derivativeSets) {}
 
 template <class TScalarExpression,
           unsigned Dim,
@@ -613,8 +546,8 @@ AnsatzSpaceDerivative<TScalarExpression, Dim, SetSize, TAllocator>::operator=(
     AnsatzSpaceDerivative&& rRhs) noexcept
     requires(!hasStaticBasis)
 {
-    _ansatzSet = std::move(rRhs._ansatzSet);
-    _derivativeSet = std::move(rRhs._derivativeSet);
+    _ansatzSets = std::move(rRhs._ansatzSets);
+    _derivativeSets = std::move(rRhs._derivativeSets);
     return *this;
 }
 
@@ -627,8 +560,8 @@ AnsatzSpaceDerivative<TScalarExpression, Dim, SetSize, TAllocator>::operator=(
     AnsatzSpaceDerivative&& rRhs) noexcept
     requires(hasStaticBasis)
 {
-    _ansatzSet = rRhs._ansatzSet;
-    _derivativeSet = rRhs._derivativeSet;
+    _ansatzSets = rRhs._ansatzSets;
+    _derivativeSets = rRhs._derivativeSets;
     return *this;
 }
 
@@ -641,8 +574,7 @@ AnsatzSpaceDerivative<TScalarExpression, Dim, SetSize, TAllocator>::operator=(
     const AnsatzSpaceDerivative& rRhs)
     requires(!hasStaticBasis)
 {
-    _ansatzSet = rRhs._ansatzSet;
-    _derivativeSet = rRhs._derivativeSet;
+    (*this) = AnsatzSpaceDerivative(rRhs);
     return *this;
 }
 
@@ -655,8 +587,8 @@ AnsatzSpaceDerivative<TScalarExpression, Dim, SetSize, TAllocator>::operator=(
     const AnsatzSpaceDerivative& rRhs) noexcept
     requires(hasStaticBasis)
 {
-    _ansatzSet = rRhs._ansatzSet;
-    _derivativeSet = rRhs._derivativeSet;
+    _ansatzSets = rRhs._ansatzSets;
+    _derivativeSets = rRhs._derivativeSets;
     return *this;
 }
 
@@ -846,7 +778,19 @@ AnsatzSpaceDerivative<TScalarExpression, Dim, SetSize, TAllocator>::ansatzSet()
     const noexcept
     requires(!hasStaticBasis)
 {
-    return {_ansatzSet.data(), _ansatzSet.size()};
+    return {_ansatzSets.front().data(), _ansatzSets.front().size()};
+}
+
+template <class TScalarExpression,
+          unsigned Dim,
+          std::size_t SetSize,
+          class TAllocator>
+std::span<const TScalarExpression>
+AnsatzSpaceDerivative<TScalarExpression, Dim, SetSize, TAllocator>::ansatzSet(
+    unsigned axis) const noexcept
+    requires(!hasStaticBasis)
+{
+    return {_ansatzSets[axis].data(), _ansatzSets[axis].size()};
 }
 
 template <class TScalarExpression,
@@ -858,7 +802,19 @@ AnsatzSpaceDerivative<TScalarExpression, Dim, SetSize, TAllocator>::
     derivativeSet() const noexcept
     requires(!hasStaticBasis)
 {
-    return {_derivativeSet.data(), _derivativeSet.size()};
+    return {_derivativeSets.front().data(), _derivativeSets.front().size()};
+}
+
+template <class TScalarExpression,
+          unsigned Dim,
+          std::size_t SetSize,
+          class TAllocator>
+std::span<const typename TScalarExpression::Derivative>
+AnsatzSpaceDerivative<TScalarExpression, Dim, SetSize, TAllocator>::
+    derivativeSet(unsigned axis) const noexcept
+    requires(!hasStaticBasis)
+{
+    return {_derivativeSets[axis].data(), _derivativeSets[axis].size()};
 }
 
 template <class TScalarExpression,
@@ -872,8 +828,25 @@ std::span<const TScalarExpression, SetSize> constexpr AnsatzSpaceDerivative<
     TAllocator>::ansatzSet() const noexcept
     requires(hasStaticBasis)
 {
-    return std::span<const TScalarExpression, SetSize>(_ansatzSet.data(),
-                                                       _ansatzSet.size());
+    return std::span<const TScalarExpression, SetSize>(
+        _ansatzSets.front().data(),
+        _ansatzSets.front().size());
+}
+
+template <class TScalarExpression,
+          unsigned Dim,
+          std::size_t SetSize,
+          class TAllocator>
+std::span<const TScalarExpression, SetSize> constexpr AnsatzSpaceDerivative<
+    TScalarExpression,
+    Dim,
+    SetSize,
+    TAllocator>::ansatzSet(unsigned axis) const noexcept
+    requires(hasStaticBasis)
+{
+    return std::span<const TScalarExpression, SetSize>(
+        _ansatzSets[axis].data(),
+        _ansatzSets[axis].size());
 }
 
 template <class TScalarExpression,
@@ -889,7 +862,25 @@ std::span<const typename TScalarExpression::Derivative,
     requires(hasStaticBasis)
 {
     return std::span<const typename TScalarExpression::Derivative, SetSize>(
-        _derivativeSet.data(), _derivativeSet.size());
+        _derivativeSets.front().data(),
+        _derivativeSets.front().size());
+}
+
+template <class TScalarExpression,
+          unsigned Dim,
+          std::size_t SetSize,
+          class TAllocator>
+std::span<const typename TScalarExpression::Derivative,
+          SetSize> constexpr AnsatzSpaceDerivative<TScalarExpression,
+                                                   Dim,
+                                                   SetSize,
+                                                   TAllocator>::
+    derivativeSet(unsigned axis) const noexcept
+    requires(hasStaticBasis)
+{
+    return std::span<const typename TScalarExpression::Derivative, SetSize>(
+        _derivativeSets[axis].data(),
+        _derivativeSets[axis].size());
 }
 
 template <class TScalarExpression,
@@ -904,7 +895,13 @@ AnsatzSpaceDerivative<TScalarExpression, Dim, SetSize, TAllocator>::makeView()
     const noexcept
     requires(!hasStaticBasis)
 {
-    return View(_ansatzSet, _derivativeSet);
+    std::array<typename View::SetSpan, Dim> ansatzSets;
+    std::array<typename View::DerivativeSetSpan, Dim> derivativeSets;
+    for (unsigned axis = 0u; axis < Dim; ++axis) {
+        ansatzSets[axis] = _ansatzSets[axis];
+        derivativeSets[axis] = _derivativeSets[axis];
+    }
+    return View(ansatzSets, derivativeSets);
 }
 
 template <class TScalarExpression,
@@ -918,7 +915,13 @@ typename AnsatzSpaceDerivative<TScalarExpression, Dim, SetSize, TAllocator>::
                                          TAllocator>::makeView() const noexcept
     requires(hasStaticBasis)
 {
-    return View(_ansatzSet, _derivativeSet);
+    std::array<typename View::SetSpan, Dim> ansatzSets;
+    std::array<typename View::DerivativeSetSpan, Dim> derivativeSets;
+    for (unsigned axis = 0u; axis < Dim; ++axis) {
+        ansatzSets[axis] = _ansatzSets[axis];
+        derivativeSets[axis] = _derivativeSets[axis];
+    }
+    return View(ansatzSets, derivativeSets);
 }
 
 /// @name Serialization
@@ -931,11 +934,15 @@ template <class TScalarExpression,
 void AnsatzSpaceDerivative<TScalarExpression, Dim, SetSize, TAllocator>::
     serialize(Ref<cie::io::Traits::SerializerStream> rStream,
               tags::Binary) const {
-    if constexpr (!hasStaticBasis)
-        cie::io::BinarySerializer::serialize<std::size_t>(rStream,
-                                                          _ansatzSet.size());
-    cie::io::BinarySerializer::serialize(
-        rStream, _ansatzSet.data(), _ansatzSet.size());
+    for (unsigned axis = 0u; axis < Dim; ++axis) {
+        if constexpr (!hasStaticBasis)
+            cie::io::BinarySerializer::serialize<std::size_t>(
+                rStream,
+                _ansatzSets[axis].size());
+        cie::io::BinarySerializer::serialize(rStream,
+                                             _ansatzSets[axis].data(),
+                                             _ansatzSets[axis].size());
+    }
 }
 
 template <class TScalarExpression,
@@ -948,41 +955,73 @@ void AnsatzSpaceDerivative<TScalarExpression, Dim, SetSize, TAllocator>::
                 Ref<AnsatzSpaceDerivative> rInstance,
                 TAllocator allocator,
                 tags::Binary) {
-    std::size_t setSize = SetSize;
     rInstance = AnsatzSpaceDerivative(allocator);
-    if constexpr (!hasStaticBasis) {
-        cie::io::BinarySerializer::deserialize(rStream, setSize, allocator);
-        rInstance._ansatzSet.resize(setSize);
-        rInstance._derivativeSet.resize(setSize);
+    for (unsigned axis = 0u; axis < Dim; ++axis) {
+        std::size_t setSize = SetSize;
+        if constexpr (!hasStaticBasis) {
+            cie::io::BinarySerializer::deserialize(rStream,
+                                                   setSize,
+                                                   allocator);
+            rInstance._ansatzSets[axis].resize(setSize);
+            rInstance._derivativeSets[axis].resize(setSize);
+        }
+        cie::io::BinarySerializer::deserialize(
+            rStream,
+            rInstance._ansatzSets[axis].data(),
+            rInstance._ansatzSets[axis].size(),
+            allocator);
+        for (std::size_t iBasis = 0ul;
+             iBasis < rInstance._ansatzSets[axis].size();
+             ++iBasis)
+            rInstance._derivativeSets[axis][iBasis] =
+                rInstance._ansatzSets[axis][iBasis].makeDerivative();
     }
-    cie::io::BinarySerializer::deserialize(rStream,
-                                           rInstance._ansatzSet.data(),
-                                           rInstance._ansatzSet.size(),
-                                           allocator);
-    for (std::size_t iBasis = 0ul; iBasis < rInstance._ansatzSet.size();
-         ++iBasis)
-        rInstance._derivativeSet[iBasis] =
-            rInstance._ansatzSet[iBasis].makeDerivative();
 }
 
 /// @}
 
 template <class TScalarExpression, unsigned Dim, std::size_t SetSize>
 constexpr AnsatzSpaceView<TScalarExpression, Dim, SetSize>::
-    AnsatzSpaceView() noexcept
-    : _set(static_cast<const TScalarExpression*>(nullptr), SetSize) {}
+    AnsatzSpaceView() noexcept {
+    for (unsigned axis = 0u; axis < Dim; ++axis) {
+        if constexpr (hasStaticBasis)
+            _sets[axis] = SetSpan(
+                static_cast<const TScalarExpression*>(nullptr),
+                SetSize);
+        else
+            _sets[axis] = SetSpan{};
+    }
+}
 
 template <class TScalarExpression, unsigned Dim, std::size_t SetSize>
 constexpr AnsatzSpaceView<TScalarExpression, Dim, SetSize>::AnsatzSpaceView(
     std::span<const TScalarExpression> ansatzSet) noexcept
     requires(!hasStaticBasis)
-    : _set(ansatzSet) {}
+{
+    for (unsigned axis = 0u; axis < Dim; ++axis)
+        _sets[axis] = ansatzSet;
+}
 
 template <class TScalarExpression, unsigned Dim, std::size_t SetSize>
 constexpr AnsatzSpaceView<TScalarExpression, Dim, SetSize>::AnsatzSpaceView(
     std::span<const TScalarExpression, SetSize> ansatzSet) noexcept
     requires(hasStaticBasis)
-    : _set(ansatzSet) {}
+{
+    for (unsigned axis = 0u; axis < Dim; ++axis)
+        _sets[axis] = ansatzSet;
+}
+
+template <class TScalarExpression, unsigned Dim, std::size_t SetSize>
+constexpr AnsatzSpaceView<TScalarExpression, Dim, SetSize>::AnsatzSpaceView(
+    std::array<SetSpan, Dim> ansatzSets) noexcept
+    requires(!hasStaticBasis)
+    : _sets(ansatzSets) {}
+
+template <class TScalarExpression, unsigned Dim, std::size_t SetSize>
+constexpr AnsatzSpaceView<TScalarExpression, Dim, SetSize>::AnsatzSpaceView(
+    std::array<SetSpan, Dim> ansatzSets) noexcept
+    requires(hasStaticBasis)
+    : _sets(ansatzSets) {}
 
 /// @name Common Expression Interface
 /// @{
@@ -1008,15 +1047,15 @@ void AnsatzSpaceView<TScalarExpression, Dim, SetSize>::evaluate(
     assert(this->bufferSize(rContext) <= buffer.size());
 
     // Declare required buffers that will be filled
-    // depending on whether the ansatz set is dynamically
-    // sized.
+    // depending on whether the ansatz set is dynamically sized.
     Span ansatzBuffer;
     BufferSpan nestedBuffer;
 
+    constexpr std::size_t staticValueCount = Dim * SetSize;
     constexpr std::size_t staticNestedBufferSize =
         StaticExpressionSize<TScalarExpression>::bufferSize();
     [[maybe_unused]] std::array<typename TScalarExpression::Value,
-                                Dim * SetSize> ansatzBufferArray;
+                                staticValueCount> ansatzBufferArray;
     [[maybe_unused]] std::array<typename BufferSpan::value_type,
                                 staticNestedBufferSize> nestedBufferArray;
 
@@ -1025,31 +1064,39 @@ void AnsatzSpaceView<TScalarExpression, Dim, SetSize>::evaluate(
         ansatzBuffer = ansatzBufferArray;
         nestedBuffer = nestedBufferArray;
     } else {
-        ansatzBuffer =
-            impl::AnsatzTraits<TScalarExpression, Dim>::getAnsatzBuffer(_set,
-                                                                        buffer);
-        nestedBuffer =
-            impl::AnsatzTraits<TScalarExpression, Dim>::getNestedBuffer(_set,
-                                                                        buffer);
+        const std::size_t valueCount = impl::totalSize(_sets);
+        ansatzBuffer = Span(buffer.data(), valueCount);
+        nestedBuffer = BufferSpan(
+            buffer.data() + valueCount,
+            buffer.data() + buffer.size());
     }
 
-    // Fill the value buffer
-    auto pValue = ansatzBuffer.data();
-    for (unsigned iDim = 0u; iDim < Dim; ++iDim) {
-        for (Ref<const TScalarExpression> rScalarExpression : _set) {
-            rScalarExpression.evaluate(
-                {in.data() + iDim, 1}, {pValue++, 1}, nestedBuffer);
-        } // for rScalarExpression in _set
-    } // for iDim in range(Dim)
+    // Precompute the offset of every axis's function block.
+    std::array<std::size_t, Dim> offsets;
+    {
+        std::size_t offset = 0ul;
+        for (unsigned axis = 0u; axis < Dim; ++axis) {
+            offsets[axis] = offset;
+            offset += _sets[axis].size();
+        }
+    }
 
-    const unsigned setSize = _set.size();
+    // Fill the value buffer.
+    auto pValue = ansatzBuffer.data();
+    for (unsigned axis = 0u; axis < Dim; ++axis) {
+        for (Ref<const TScalarExpression> rScalarExpression : _sets[axis]) {
+            rScalarExpression.evaluate(
+                {in.data() + axis, 1}, {pValue++, 1}, nestedBuffer);
+        } // for rScalarExpression in _sets[axis]
+    } // for axis
+
     auto itOut = out.data();
     rContext.forEachActive([&](typename Context::Value,
                                Ref<const typename Context::Shape> rIndex) {
         // Compute product of bases
         *itOut = static_cast<Value>(1);
-        for (unsigned iIndex = 0u; iIndex < Dim; ++iIndex)
-            *itOut *= ansatzBuffer[rIndex[iIndex] + iIndex * setSize];
+        for (unsigned axis = 0u; axis < Dim; ++axis)
+            *itOut *= ansatzBuffer[offsets[axis] + rIndex[axis]];
         ++itOut;
     });
 }
@@ -1071,7 +1118,10 @@ template <class TScalarExpression, unsigned Dim, std::size_t SetSize>
 unsigned AnsatzSpaceView<TScalarExpression, Dim, SetSize>::size() const noexcept
     requires(!hasStaticBasis)
 {
-    return intPow(_set.size(), Dim);
+    unsigned size = 1u;
+    for (const auto& rSet : _sets)
+        size *= static_cast<unsigned>(rSet.size());
+    return size;
 }
 
 template <class TScalarExpression, unsigned Dim, std::size_t SetSize>
@@ -1079,7 +1129,8 @@ unsigned
 AnsatzSpaceView<TScalarExpression, Dim, SetSize>::bufferSize() const noexcept
     requires(!hasStaticBasis)
 {
-    return impl::AnsatzTraits<TScalarExpression, Dim>::bufferSize(_set);
+    return static_cast<unsigned>(impl::totalSize(_sets)
+                                 + impl::maxBufferSize(_sets));
 }
 
 template <class TScalarExpression, unsigned Dim, std::size_t SetSize>
@@ -1095,7 +1146,7 @@ unsigned AnsatzSpaceView<TScalarExpression, Dim, SetSize>::bufferSize(
     Ref<const InContext>) const noexcept
     requires(!hasStaticBasis)
 {
-    return impl::AnsatzTraits<TScalarExpression, Dim>::bufferSize(_set);
+    return this->bufferSize();
 }
 
 template <class TSE, unsigned D, std::size_t SS>
@@ -1104,9 +1155,9 @@ AnsatzSpaceView<TSE, D, SS>::contextBounds() const noexcept
     requires(!hasStaticBasis)
 {
     std::array<typename Context::Value, D> out;
-    std::fill(out.begin(),
-              out.end(),
-              static_cast<typename Context::Value>(_set.size()));
+    for (unsigned axis = 0u; axis < D; ++axis)
+        out[axis] = static_cast<typename Context::Value>(
+            _sets[axis].size());
     return out;
 }
 
@@ -1189,7 +1240,18 @@ std::span<const TScalarExpression>
 AnsatzSpaceView<TScalarExpression, Dim, SetSize>::ansatzSet() const noexcept
     requires(!hasStaticBasis)
 {
-    return {_set.data(), _set.size()};
+    const auto& rSet = _sets.front();
+    return {rSet.data(), rSet.size()};
+}
+
+template <class TScalarExpression, unsigned Dim, std::size_t SetSize>
+std::span<const TScalarExpression>
+AnsatzSpaceView<TScalarExpression, Dim, SetSize>::ansatzSet(unsigned axis)
+    const noexcept
+    requires(!hasStaticBasis)
+{
+    const auto& rSet = _sets[axis];
+    return {rSet.data(), rSet.size()};
 }
 
 template <class TScalarExpression, unsigned Dim, std::size_t SetSize>
@@ -1197,7 +1259,18 @@ constexpr std::span<const TScalarExpression, SetSize>
 AnsatzSpaceView<TScalarExpression, Dim, SetSize>::ansatzSet() const noexcept
     requires(hasStaticBasis)
 {
-    return {_set.data(), SetSize};
+    return std::span<const TScalarExpression, SetSize>(_sets.front().data(),
+                                                       SetSize);
+}
+
+template <class TScalarExpression, unsigned Dim, std::size_t SetSize>
+constexpr std::span<const TScalarExpression, SetSize>
+AnsatzSpaceView<TScalarExpression, Dim, SetSize>::ansatzSet(unsigned axis)
+    const noexcept
+    requires(hasStaticBasis)
+{
+    return std::span<const TScalarExpression, SetSize>(_sets[axis].data(),
+                                                       SetSize);
 }
 
 template <class TScalarExpression,
@@ -1206,8 +1279,7 @@ template <class TScalarExpression,
           class TAllocator>
 constexpr AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::AnsatzSpace(
     Ref<const TAllocator>) noexcept
-    requires(hasStaticBasis)
-    : AnsatzSpace(AnsatzSet{}) {}
+    requires(hasStaticBasis) {}
 
 template <class TScalarExpression,
           unsigned Dim,
@@ -1215,8 +1287,10 @@ template <class TScalarExpression,
           class TAllocator>
 AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::AnsatzSpace(
     Ref<const TAllocator> rAllocator) noexcept
-    requires(!hasStaticBasis)
-    : AnsatzSpace(AnsatzSet(rAllocator)) {}
+    requires(!hasStaticBasis) {
+    for (unsigned axis = 0u; axis < Dim; ++axis)
+        _sets[axis] = AnsatzSet(rAllocator);
+}
 
 template <class TScalarExpression,
           unsigned Dim,
@@ -1224,8 +1298,13 @@ template <class TScalarExpression,
           class TAllocator>
 AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::AnsatzSpace(
     AnsatzSet&& rSet)
-    requires(!hasStaticBasis)
-    : _set(std::move(rSet)) {}
+    requires(!hasStaticBasis) {
+    for (unsigned axis = 0u; axis < Dim; ++axis)
+        _sets[axis] = AnsatzSet(
+            rSet.begin(),
+            rSet.end(),
+            rSet.get_allocator());
+}
 
 template <class TScalarExpression,
           unsigned Dim,
@@ -1233,8 +1312,10 @@ template <class TScalarExpression,
           class TAllocator>
 constexpr AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::AnsatzSpace(
     AnsatzSet&& rSet) noexcept
-    requires(hasStaticBasis)
-    : _set(std::move(rSet)) {}
+    requires(hasStaticBasis) {
+    for (unsigned axis = 0u; axis < Dim; ++axis)
+        _sets[axis] = rSet;
+}
 
 template <class TScalarExpression,
           unsigned Dim,
@@ -1242,8 +1323,13 @@ template <class TScalarExpression,
           class TAllocator>
 AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::AnsatzSpace(
     const AnsatzSet& rSet)
-    requires(!hasStaticBasis)
-    : AnsatzSpace(AnsatzSet(rSet)) {}
+    requires(!hasStaticBasis) {
+    for (unsigned axis = 0u; axis < Dim; ++axis)
+        _sets[axis] = AnsatzSet(
+            rSet.begin(),
+            rSet.end(),
+            rSet.get_allocator());
+}
 
 template <class TScalarExpression,
           unsigned Dim,
@@ -1251,8 +1337,28 @@ template <class TScalarExpression,
           class TAllocator>
 constexpr AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::AnsatzSpace(
     const AnsatzSet& rSet) noexcept
+    requires(hasStaticBasis) {
+    for (unsigned axis = 0u; axis < Dim; ++axis)
+        _sets[axis] = rSet;
+}
+
+template <class TScalarExpression,
+          unsigned Dim,
+          std::size_t SetSize,
+          class TAllocator>
+AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::AnsatzSpace(
+    std::array<AnsatzSet, Dim>&& rSets)
+    requires(!hasStaticBasis)
+    : _sets(std::move(rSets)) {}
+
+template <class TScalarExpression,
+          unsigned Dim,
+          std::size_t SetSize,
+          class TAllocator>
+constexpr AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::AnsatzSpace(
+    std::array<AnsatzSet, Dim>&& rSets) noexcept
     requires(hasStaticBasis)
-    : _set(std::move(rSet)) {}
+    : _sets(std::move(rSets)) {}
 
 template <class TScalarExpression,
           unsigned Dim,
@@ -1261,7 +1367,7 @@ template <class TScalarExpression,
 AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::AnsatzSpace(
     AnsatzSpace&& rRhs) noexcept
     requires(!hasStaticBasis)
-    : AnsatzSpace(std::move(rRhs._set)) {}
+    : _sets(std::move(rRhs._sets)) {}
 
 template <class TScalarExpression,
           unsigned Dim,
@@ -1270,7 +1376,7 @@ template <class TScalarExpression,
 constexpr AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::AnsatzSpace(
     AnsatzSpace&& rRhs) noexcept
     requires(hasStaticBasis)
-    : AnsatzSpace(std::move(rRhs._set)) {}
+    : _sets(std::move(rRhs._sets)) {}
 
 template <class TScalarExpression,
           unsigned Dim,
@@ -1279,7 +1385,7 @@ template <class TScalarExpression,
 AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::AnsatzSpace(
     const AnsatzSpace& rRhs)
     requires(!hasStaticBasis)
-    : AnsatzSpace(rRhs._set) {}
+    : _sets(rRhs._sets) {}
 
 template <class TScalarExpression,
           unsigned Dim,
@@ -1288,7 +1394,7 @@ template <class TScalarExpression,
 constexpr AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::AnsatzSpace(
     const AnsatzSpace& rRhs) noexcept
     requires(hasStaticBasis)
-    : AnsatzSpace(rRhs._set) {}
+    : _sets(rRhs._sets) {}
 
 template <class TScalarExpression,
           unsigned Dim,
@@ -1299,7 +1405,7 @@ AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::operator=(
     AnsatzSpace&& rRhs) noexcept
     requires(!hasStaticBasis)
 {
-    _set = std::move(rRhs._set);
+    _sets = std::move(rRhs._sets);
     return *this;
 }
 
@@ -1312,7 +1418,7 @@ AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::operator=(
     AnsatzSpace&& rRhs) noexcept
     requires(hasStaticBasis)
 {
-    _set = rRhs._set;
+    _sets = rRhs._sets;
     return *this;
 }
 
@@ -1325,7 +1431,7 @@ AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::operator=(
     const AnsatzSpace& rRhs)
     requires(!hasStaticBasis)
 {
-    (*this) = AnsatzSpace(rRhs._set);
+    (*this) = AnsatzSpace(rRhs);
     return *this;
 }
 
@@ -1338,7 +1444,7 @@ AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::operator=(
     const AnsatzSpace& rRhs) noexcept
     requires(hasStaticBasis)
 {
-    (*this) = AnsatzSpace(rRhs._set);
+    _sets = rRhs._sets;
     return *this;
 }
 
@@ -1518,7 +1624,8 @@ typename AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::Derivative
 AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::makeDerivative() const
     requires(!hasStaticBasis)
 {
-    return Derivative(this->ansatzSet(), _set.get_allocator());
+    std::array<AnsatzSet, Dim> sets(_sets);
+    return Derivative(std::move(sets), _sets.front().get_allocator());
 }
 
 template <class TScalarExpression,
@@ -1531,7 +1638,8 @@ constexpr typename AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::
         const noexcept
     requires(hasStaticBasis)
 {
-    return Derivative(this->ansatzSet());
+    std::array<AnsatzSet, Dim> sets(_sets);
+    return Derivative(std::move(sets));
 }
 
 template <class TScalarExpression,
@@ -1543,7 +1651,21 @@ AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::ansatzSet()
     const noexcept
     requires(!hasStaticBasis)
 {
-    return {_set.data(), _set.size()};
+    const auto& rSet = _sets.front();
+    return {rSet.data(), rSet.size()};
+}
+
+template <class TScalarExpression,
+          unsigned Dim,
+          std::size_t SetSize,
+          class TAllocator>
+std::span<const TScalarExpression>
+AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::ansatzSet(
+    unsigned axis) const noexcept
+    requires(!hasStaticBasis)
+{
+    const auto& rSet = _sets[axis];
+    return {rSet.data(), rSet.size()};
 }
 
 template <class TScalarExpression,
@@ -1555,8 +1677,34 @@ AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::ansatzSet()
     const noexcept
     requires(hasStaticBasis)
 {
-    return std::span<const TScalarExpression, SetSize>(_set.data(),
-                                                       _set.size());
+    return std::span<const TScalarExpression, SetSize>(_sets.front().data(),
+                                                       SetSize);
+}
+
+template <class TScalarExpression,
+          unsigned Dim,
+          std::size_t SetSize,
+          class TAllocator>
+constexpr std::span<const TScalarExpression, SetSize>
+AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::ansatzSet(
+    unsigned axis) const noexcept
+    requires(hasStaticBasis)
+{
+    return std::span<const TScalarExpression, SetSize>(_sets[axis].data(),
+                                                       SetSize);
+}
+
+template <class TScalarExpression,
+          unsigned Dim,
+          std::size_t SetSize,
+          class TAllocator>
+TAllocator
+AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::get_allocator()
+    const noexcept {
+    if constexpr (hasStaticBasis)
+        return TAllocator();
+    else
+        return _sets.front().get_allocator();
 }
 
 template <class TScalarExpression,
@@ -1568,7 +1716,10 @@ AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::makeView()
     const noexcept
     requires(!hasStaticBasis)
 {
-    return View(_set);
+    std::array<typename View::SetSpan, Dim> sets;
+    for (unsigned axis = 0u; axis < Dim; ++axis)
+        sets[axis] = _sets[axis];
+    return View(sets);
 }
 
 template <class TScalarExpression,
@@ -1581,7 +1732,10 @@ constexpr
         const noexcept
     requires(hasStaticBasis)
 {
-    return View(_set);
+    std::array<typename View::SetSpan, Dim> sets;
+    for (unsigned axis = 0u; axis < Dim; ++axis)
+        sets[axis] = _sets[axis];
+    return View(sets);
 }
 
 /// @name Serialization
@@ -1593,9 +1747,15 @@ template <class TScalarExpression,
           class TAllocator>
 void AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::serialize(
     Ref<cie::io::Traits::SerializerStream> rStream, tags::Binary) const {
-    if constexpr (!hasStaticBasis)
-        cie::io::BinarySerializer::serialize<std::size_t>(rStream, _set.size());
-    cie::io::BinarySerializer::serialize(rStream, _set.data(), _set.size());
+    for (unsigned axis = 0u; axis < Dim; ++axis) {
+        if constexpr (!hasStaticBasis)
+            cie::io::BinarySerializer::serialize<std::size_t>(
+                rStream,
+                _sets[axis].size());
+        cie::io::BinarySerializer::serialize(rStream,
+                                             _sets[axis].data(),
+                                             _sets[axis].size());
+    }
 }
 
 template <class TScalarExpression,
@@ -1608,14 +1768,21 @@ void AnsatzSpace<TScalarExpression, Dim, SetSize, TAllocator>::deserialize(
     Ref<AnsatzSpace> rInstance,
     TAllocator allocator,
     tags::Binary) {
-    std::size_t setSize = SetSize;
     rInstance = AnsatzSpace(allocator);
-    if constexpr (!hasStaticBasis) {
-        cie::io::BinarySerializer::deserialize(rStream, setSize, allocator);
-        rInstance._set.resize(setSize);
+    for (unsigned axis = 0u; axis < Dim; ++axis) {
+        std::size_t setSize = SetSize;
+        if constexpr (!hasStaticBasis) {
+            cie::io::BinarySerializer::deserialize(rStream,
+                                                   setSize,
+                                                   allocator);
+            rInstance._sets[axis].resize(setSize);
+        }
+        cie::io::BinarySerializer::deserialize(
+            rStream,
+            rInstance._sets[axis].data(),
+            rInstance._sets[axis].size(),
+            allocator);
     }
-    cie::io::BinarySerializer::deserialize(
-        rStream, rInstance._set.data(), rInstance._set.size(), allocator);
 }
 
 /// @}

@@ -226,6 +226,9 @@ public:
     constexpr std::span<const TValue,coefficientCount> coefficients() const noexcept
     requires (hasStaticCoefficients);
 
+    /// @brief Allocator used by the coefficient container.
+    TAllocator get_allocator() const noexcept;
+
     constexpr View makeView() const noexcept;
 
     void serialize(
@@ -249,6 +252,16 @@ private:
 
     Coefficients _coefficients;
 }; // class Polynomial
+
+
+/// @brief Compose a scalar polynomial with an affine map.
+/// @details Returns @f$ g(x) = f(scale \cdot x + offset) @f$ with the same
+///          polynomial order and allocator as @p rPolynomial.
+template <concepts::Numeric TValue, int PolynomialOrder, class TAllocator>
+Polynomial<TValue,PolynomialOrder,TAllocator> composeAffine(
+    Ref<const Polynomial<TValue,PolynomialOrder,TAllocator>> rPolynomial,
+    TValue scale,
+    TValue offset);
 
 
 } // namespace cie::fem::maths

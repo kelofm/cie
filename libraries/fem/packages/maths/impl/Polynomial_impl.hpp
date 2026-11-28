@@ -362,6 +362,66 @@ void Polynomial<T,P,TA>::deserialize(
 }
 
 
+template <concepts::Numeric T, int P, class TA>
+TA Polynomial<T,P,TA>::get_allocator() const noexcept {
+    if constexpr (hasStaticCoefficients)
+        return TA();
+    else
+        return _coefficients.get_allocator();
+}
+
+
+template <concepts::Numeric TValue, int PolynomialOrder, class TAllocator>
+Polynomial<TValue,PolynomialOrder,TAllocator> composeAffine(
+    Ref<const Polynomial<TValue,PolynomialOrder,TAllocator>> rPolynomial,
+    TValue scale,
+    TValue offset) {
+    using Result = Polynomial<TValue,PolynomialOrder,TAllocator>;
+    using Coefficients = typename Result::Coefficients;
+
+    const auto input = rPolynomial.coefficients();
+    Coefficients output = [&] () -> Coefficients {
+        if constexpr (Result::hasStaticCoefficients) {
+            Coefficients coefficients {};
+            coefficients.fill(static_cast<TValue>(0));
+            return coefficients;
+        } else {
+            Coefficients coefficients(rPolynomial.get_allocator());
+            coefficients.assign(input.size(), static_cast<TValue>(0));
+            return coefficients;
+        }
+    }();
+
+    if (input.empty())
+        return Result(std::move(output));
+
+    const std::size_t degree = input.size() - 1ul;
+    std::vector<TValue> offsetPowers(degree + 1ul);
+    offsetPowers.front() = static_cast<TValue>(1);
+    for (std::size_t iPower=1ul; iPower<=degree; ++iPower)
+        offsetPowers[iPower] = offsetPowers[iPower - 1ul] * offset;
+
+    for (std::size_t iCoefficient=0ul; iCoefficient<input.size(); ++iCoefficient) {
+        const TValue coefficient = input[iCoefficient];
+        if (coefficient == static_cast<TValue>(0)) continue;
+
+        TValue scalePower = static_cast<TValue>(1);
+        TValue binomial = static_cast<TValue>(1);
+        for (std::size_t iTerm=0ul; iTerm<=iCoefficient; ++iTerm) {
+            output[iTerm] += coefficient
+                           * binomial
+                           * scalePower
+                           * offsetPowers[iCoefficient - iTerm];
+            scalePower *= scale;
+            binomial *= static_cast<TValue>(iCoefficient - iTerm)
+                      / static_cast<TValue>(iTerm + 1ul);
+        } // for iTerm
+    } // for iCoefficient
+
+    return Result(std::move(output));
+}
+
+
 } // namespace cie::fem::maths
 
 

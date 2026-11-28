@@ -42,6 +42,11 @@ class AnsatzSpaceDerivativeView
 
     using OutContext = BasisMask<Dim + 1>;
 
+    using SetSpan = std::span<const TScalarExpression>;
+
+    using DerivativeSetSpan =
+        std::span<const typename TScalarExpression::Derivative>;
+
     template <template <class...> class TOtherAllocator, class TOther>
     using Rebind = AnsatzSpaceDerivativeView<
         typename TScalarExpression::template Rebind<TOtherAllocator, TOther>,
@@ -61,6 +66,16 @@ class AnsatzSpaceDerivativeView
         std::span<const TScalarExpression> ansatzSet,
         std::span<const typename TScalarExpression::Derivative> derivativeSet)
         requires(!hasStaticBasis);
+
+    AnsatzSpaceDerivativeView(
+        std::array<SetSpan, Dim> ansatzSets,
+        std::array<DerivativeSetSpan, Dim> derivativeSets)
+        requires(!hasStaticBasis);
+
+    constexpr AnsatzSpaceDerivativeView(
+        std::array<SetSpan, Dim> ansatzSets,
+        std::array<DerivativeSetSpan, Dim> derivativeSets) noexcept
+        requires(hasStaticBasis);
 
     /// @name Common Expression Interface
     /// @{
@@ -161,23 +176,22 @@ class AnsatzSpaceDerivativeView
 
     constexpr std::span<const TScalarExpression> ansatzSet() const noexcept;
 
+    constexpr std::span<const TScalarExpression>
+    ansatzSet(unsigned axis) const noexcept;
+
     constexpr std::span<const typename TScalarExpression::Derivative>
     derivativeSet() const noexcept;
+
+    constexpr std::span<const typename TScalarExpression::Derivative>
+    derivativeSet(unsigned axis) const noexcept;
 
     private:
     template <class, unsigned, std::size_t, class>
     friend class AnsatzSpaceDerivative;
 
-    std::conditional_t<hasStaticBasis,
-                       std::span<const TScalarExpression, SetSize>,
-                       std::span<const TScalarExpression>>
-        _ansatzSet;
+    std::array<SetSpan, Dim> _ansatzSets;
 
-    std::conditional_t<
-        hasStaticBasis,
-        std::span<const typename TScalarExpression::Derivative, SetSize>,
-        std::span<const typename TScalarExpression::Derivative>>
-        _derivativeSet;
+    std::array<DerivativeSetSpan, Dim> _derivativeSets;
 }; // class AnsatzSpaceDerivativeView
 
 /// @ingroup fem
@@ -216,6 +230,19 @@ class AnsatzSpaceDerivative
 
     using OutContext = typename View::OutContext;
 
+    using AnsatzSet = std::conditional_t<
+        hasStaticBasis,
+        std::array<TScalarExpression, SetSize>,
+        std::vector<TScalarExpression, TAllocator>>;
+
+    using DerivativeSet = std::conditional_t<
+        hasStaticBasis,
+        std::array<typename TScalarExpression::Derivative, SetSize>,
+        std::vector<
+            typename TScalarExpression::Derivative,
+            typename std::allocator_traits<TAllocator>::template rebind_alloc<
+                typename TScalarExpression::Derivative>>>;
+
     constexpr AnsatzSpaceDerivative(
         Ref<const TAllocator> rAllocator = TAllocator()) noexcept
         requires(hasStaticBasis);
@@ -230,6 +257,15 @@ class AnsatzSpaceDerivative
 
     constexpr AnsatzSpaceDerivative(
         std::span<const TScalarExpression, SetSize> ansatzSet,
+        Ref<const TAllocator> rAllocator = TAllocator()) noexcept
+        requires(hasStaticBasis);
+
+    AnsatzSpaceDerivative(std::array<AnsatzSet, Dim>&& rSets,
+                          Ref<const TAllocator> rAllocator = TAllocator())
+        requires(!hasStaticBasis);
+
+    constexpr AnsatzSpaceDerivative(
+        std::array<AnsatzSet, Dim>&& rSets,
         Ref<const TAllocator> rAllocator = TAllocator()) noexcept
         requires(hasStaticBasis);
 
@@ -362,16 +398,31 @@ class AnsatzSpaceDerivative
     std::span<const TScalarExpression> ansatzSet() const noexcept
         requires(!hasStaticBasis);
 
+    std::span<const TScalarExpression> ansatzSet(unsigned axis) const noexcept
+        requires(!hasStaticBasis);
+
     std::span<const typename TScalarExpression::Derivative>
     derivativeSet() const noexcept
+        requires(!hasStaticBasis);
+
+    std::span<const typename TScalarExpression::Derivative>
+    derivativeSet(unsigned axis) const noexcept
         requires(!hasStaticBasis);
 
     constexpr std::span<const TScalarExpression, SetSize>
     ansatzSet() const noexcept
         requires(hasStaticBasis);
 
+    constexpr std::span<const TScalarExpression, SetSize>
+    ansatzSet(unsigned axis) const noexcept
+        requires(hasStaticBasis);
+
     constexpr std::span<const typename TScalarExpression::Derivative, SetSize>
     derivativeSet() const noexcept
+        requires(hasStaticBasis);
+
+    constexpr std::span<const typename TScalarExpression::Derivative, SetSize>
+    derivativeSet(unsigned axis) const noexcept
         requires(hasStaticBasis);
 
     /// @name Serialization
@@ -395,19 +446,9 @@ class AnsatzSpaceDerivative
     private:
     template <class, unsigned, std::size_t, class> friend class AnsatzSpace;
 
-    std::conditional_t<hasStaticBasis,
-                       std::array<TScalarExpression, SetSize>,
-                       std::vector<TScalarExpression, TAllocator>>
-        _ansatzSet;
+    std::array<AnsatzSet, Dim> _ansatzSets;
 
-    std::conditional_t<
-        hasStaticBasis,
-        std::array<typename TScalarExpression::Derivative, SetSize>,
-        std::vector<
-            typename TScalarExpression::Derivative,
-            typename std::allocator_traits<TAllocator>::template rebind_alloc<
-                typename TScalarExpression::Derivative>>>
-        _derivativeSet;
+    std::array<DerivativeSet, Dim> _derivativeSets;
 }; // class AnsatzSpaceDerivative
 
 /// @brief A set of multidimensional functions constructed from the cartesian product of a set of scalar basis functions.
@@ -442,6 +483,8 @@ class AnsatzSpaceView
 
     using OutContext = Context;
 
+    using SetSpan = std::span<const TScalarExpression>;
+
     template <template <class...> class TOtherAllocator, class TOther>
     using Rebind = AnsatzSpaceView<
         typename TScalarExpression::template Rebind<TOtherAllocator, TOther>,
@@ -456,6 +499,12 @@ class AnsatzSpaceView
 
     constexpr AnsatzSpaceView(
         std::span<const TScalarExpression, SetSize> ansatzSet) noexcept
+        requires(hasStaticBasis);
+
+    constexpr AnsatzSpaceView(std::array<SetSpan, Dim> ansatzSets) noexcept
+        requires(!hasStaticBasis);
+
+    constexpr AnsatzSpaceView(std::array<SetSpan, Dim> ansatzSets) noexcept
         requires(hasStaticBasis);
 
     /// @name Common Expression Interface
@@ -556,15 +605,19 @@ class AnsatzSpaceView
     std::span<const TScalarExpression> ansatzSet() const noexcept
         requires(!hasStaticBasis);
 
+    std::span<const TScalarExpression> ansatzSet(unsigned axis) const noexcept
+        requires(!hasStaticBasis);
+
     constexpr std::span<const TScalarExpression, SetSize>
     ansatzSet() const noexcept
         requires(hasStaticBasis);
 
+    constexpr std::span<const TScalarExpression, SetSize>
+    ansatzSet(unsigned axis) const noexcept
+        requires(hasStaticBasis);
+
     private:
-    std::conditional_t<hasStaticBasis,
-                       std::span<const TScalarExpression, SetSize>,
-                       std::span<const TScalarExpression>>
-        _set;
+    std::array<SetSpan, Dim> _sets;
 }; // class AnsatzSpaceView
 
 /// @brief A set of multidimensional functions constructed from the cartesian product of a set of scalar basis functions.
@@ -631,6 +684,12 @@ class AnsatzSpace : public ExpressionTraits<typename TScalarExpression::Value> {
         requires(!hasStaticBasis);
 
     constexpr AnsatzSpace(const AnsatzSet& rSet) noexcept
+        requires(hasStaticBasis);
+
+    AnsatzSpace(std::array<AnsatzSet, Dim>&& rSets)
+        requires(!hasStaticBasis);
+
+    constexpr AnsatzSpace(std::array<AnsatzSet, Dim>&& rSets) noexcept
         requires(hasStaticBasis);
 
     AnsatzSpace(AnsatzSpace&&) noexcept
@@ -761,9 +820,19 @@ class AnsatzSpace : public ExpressionTraits<typename TScalarExpression::Value> {
     std::span<const TScalarExpression> ansatzSet() const noexcept
         requires(!hasStaticBasis);
 
+    std::span<const TScalarExpression> ansatzSet(unsigned axis) const noexcept
+        requires(!hasStaticBasis);
+
     constexpr std::span<const TScalarExpression, SetSize>
     ansatzSet() const noexcept
         requires(hasStaticBasis);
+
+    constexpr std::span<const TScalarExpression, SetSize>
+    ansatzSet(unsigned axis) const noexcept
+        requires(hasStaticBasis);
+
+    /// @brief Allocator used by the per-axis function sets.
+    TAllocator get_allocator() const noexcept;
 
     View makeView() const noexcept
         requires(!hasStaticBasis);
@@ -792,7 +861,7 @@ class AnsatzSpace : public ExpressionTraits<typename TScalarExpression::Value> {
     private:
     friend class AnsatzSpaceDerivative<TScalarExpression, Dim, SetSize>;
 
-    AnsatzSet _set;
+    std::array<AnsatzSet, Dim> _sets;
 }; // class AnsatzSpace
 
 } // namespace cie::fem::maths
