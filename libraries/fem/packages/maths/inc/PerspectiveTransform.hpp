@@ -13,15 +13,15 @@ namespace cie::fem::maths {
 
 
 template <concepts::Numeric TValue, unsigned Dimension>
-class ProjectiveTransform;
+class PerspectiveTransform;
 
 
 /// @addtogroup fem
 /// @{
 
 
-/** @brief Expression representing the derivative of @ref ProjectiveTransform.
- *  @details Given the transformation matrix of a @ref ProjectiveTransform "projective transform" @f$t_{ij}@f$,
+/** @brief Expression representing the derivative of @ref PerspectiveTransform.
+ *  @details Given the transformation matrix of a @ref PerspectiveTransform "perspective transform" @f$t_{ij}@f$,
  *           in @f$d@f$ dimensions and the input vector @f$x@f$ in homogenized space
  *           @f$\xi = \begin{bmatrix} x^T & 1 \end{bmatrix}^T,
  *           @f$ this class is responsible for computing
@@ -35,7 +35,7 @@ class ProjectiveTransform;
  *           where @f$ i, j \in \{0 \ldots d-1\} @f$ and @f$ k \in \{0 \ldots d\} @f$.
  */
 template <concepts::Numeric TValue, unsigned Dimension>
-class ProjectiveTransformDerivative : public ExpressionTraits<TValue> {
+class PerspectiveTransformDerivative : public ExpressionTraits<TValue> {
 private:
     using TransformationMatrix = typename Kernel<Dimension,TValue>::dense::template static_matrix<Dimension+1, Dimension+1>;
 
@@ -44,7 +44,7 @@ public:
 
     static constexpr inline unsigned PhysicalDimension = Dimension;
 
-    CIE_DEFINE_CLASS_POINTERS(ProjectiveTransformDerivative)
+    CIE_DEFINE_CLASS_POINTERS(PerspectiveTransformDerivative)
 
     using typename ExpressionTraits<TValue>::Span;
 
@@ -53,10 +53,10 @@ public:
     using typename ExpressionTraits<TValue>::BufferSpan;
 
     template <template <class ...> class, class>
-    using Rebind = ProjectiveTransformDerivative;
+    using Rebind = PerspectiveTransformDerivative;
 
     /// @brief Identity by default.
-    ProjectiveTransformDerivative() noexcept;
+    PerspectiveTransformDerivative() noexcept;
 
     /// @brief Evaluate the derivative at the provided point.
     void evaluate(
@@ -69,7 +69,7 @@ public:
 
     static constexpr unsigned bufferSize() noexcept;
 
-    /// @brief Compute the determinant of the projective transform's jacobian.
+    /// @brief Compute the determinant of the perspective transform's jacobian.
     TValue evaluateDeterminant(
         ConstSpan in,
         BufferSpan buffer) const;
@@ -81,39 +81,39 @@ public:
     template <class TStream, class TAllocator>
     static void deserialize(
         Ref<TStream> rStream,
-        Ref<ProjectiveTransformDerivative> rInstance,
+        Ref<PerspectiveTransformDerivative> rInstance,
         Ref<const TAllocator> rAllocator,
         tags::Binary tag = {});
 
 private:
-    friend class ProjectiveTransform<TValue,Dimension>;
+    friend class PerspectiveTransform<TValue,Dimension>;
 
-    /// @brief Construct from a @ref ProjectiveTransform.
-    ProjectiveTransformDerivative(Ref<const ProjectiveTransform<TValue,Dimension>> rProjection);
+    /// @brief Construct from a @ref PerspectiveTransform.
+    PerspectiveTransformDerivative(Ref<const PerspectiveTransform<TValue,Dimension>> rTransform);
 
-    /// @brief Construct directly from a transformation matrix representing a @ref ProjectiveTransform.
-    ProjectiveTransformDerivative(Ref<const TransformationMatrix> rTransformationMatrix) noexcept;
+    /// @brief Construct directly from a transformation matrix representing a @ref PerspectiveTransform.
+    PerspectiveTransformDerivative(Ref<const TransformationMatrix> rTransformationMatrix) noexcept;
 
 private:
-    TransformationMatrix _projectionMatrix;
-}; // class ProjectiveTransformDerivative
+    TransformationMatrix _transformationMatrix;
+}; // class PerspectiveTransformDerivative
 
 
 
-/** @brief Class representing a projective transform.
+/** @brief Class representing a perspective transform.
  *  @details Uniquely defines a mapping between any pair of generalized quads.
  *  @note Unfortunately, I haven't found the proper term for quadrilaterals
  *        generalized to arbitrary dimensions, so @a generalized @a quad
  *        will have to do for now.
  */
 template <concepts::Numeric TValue, unsigned Dimension>
-class ProjectiveTransform : private ExpressionTraits<TValue> {
+class PerspectiveTransform : private ExpressionTraits<TValue> {
 public:
     static constexpr inline unsigned ParametricDimension = Dimension;
 
     static constexpr inline unsigned PhysicalDimension = Dimension;
 
-    CIE_DEFINE_CLASS_POINTERS(ProjectiveTransform)
+    CIE_DEFINE_CLASS_POINTERS(PerspectiveTransform)
 
     using TransformationMatrix = typename Kernel<Dimension,TValue>::dense::template static_matrix<Dimension+1, Dimension+1>;
 
@@ -125,19 +125,19 @@ public:
 
     using typename ExpressionTraits<TValue>::BufferSpan;
 
-    using Derivative = ProjectiveTransformDerivative<TValue,Dimension>;
+    using Derivative = PerspectiveTransformDerivative<TValue,Dimension>;
 
-    using Inverse = ProjectiveTransform;
+    using Inverse = PerspectiveTransform;
 
     using Point = typename Kernel<Dimension,TValue>::Point;
 
     template <template <class ...> class, class>
-    using Rebind = ProjectiveTransform;
+    using Rebind = PerspectiveTransform;
 
     /// @brief Identity transform by default
-    ProjectiveTransform() noexcept;
+    PerspectiveTransform() noexcept;
 
-    /** @brief Projective transformation from @f$ 2^D @f$ transformed points.
+    /** @brief Perspective transformation from @f$ 2^D @f$ transformed points.
      *
      *  @details The transformation is characterized by how it deforms a cube
      *           defined on @f$ [-1,1]^D @f$.
@@ -153,7 +153,7 @@ public:
      *
      *  @param transformed Array of the transformed cube's vertices.
      */
-    ProjectiveTransform(std::span<const Point> transformed);
+    PerspectiveTransform(std::span<const Point> transformed);
 
     /// @brief Apply the transformation on a vector defined by the provided components.
     void evaluate(
@@ -169,7 +169,7 @@ public:
     /// @brief Construct the inverse transform.
     Inverse makeInverse() const;
 
-    /// @brief Construct the derivative of the projective transform.
+    /// @brief Construct the derivative of the perspective transform.
     Derivative makeDerivative() const;
 
     /// @brief Get the matrix representation of the transformation.
@@ -182,13 +182,13 @@ public:
     template <class TStream, class TAllocator>
     static void deserialize(
         Ref<TStream> rStream,
-        Ref<ProjectiveTransform> rInstance,
+        Ref<PerspectiveTransform> rInstance,
         Ref<const TAllocator> rAllocator,
         tags::Binary tag = {});
 
 private:
     /// @brief Construct from a precomputed transformation matrix.
-    ProjectiveTransform(RightRef<TransformationMatrix> rMatrix) noexcept;
+    PerspectiveTransform(RightRef<TransformationMatrix> rMatrix) noexcept;
 
     /// @brief Get the matrix representation of the transformation.
     Ref<TransformationMatrix> getTransformationMatrix() noexcept;
@@ -203,7 +203,7 @@ private:
 
 private:
     TransformationMatrix _transformationMatrix;
-}; // class ProjectiveTransform
+}; // class PerspectiveTransform
 
 
 /// @}
@@ -211,4 +211,4 @@ private:
 
 } // namespace cie::fem::maths
 
-#include "packages/maths/impl/ProjectiveTransform_impl.hpp"
+#include "packages/maths/impl/PerspectiveTransform_impl.hpp"

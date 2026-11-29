@@ -3,7 +3,7 @@
 #include "Eigen/SVD"
 
 // --- FEM Includes ---
-#include "packages/maths/inc/ProjectiveTransform.hpp"
+#include "packages/maths/inc/PerspectiveTransform.hpp"
 #include "packages/utilities/inc/template_macros.hpp"
 
 // --- Utility Includes ---
@@ -19,8 +19,8 @@ namespace cie::fem::maths {
 
 
 template <concepts::Numeric TValue, unsigned Dimension>
-ProjectiveTransform<TValue,Dimension>::ProjectiveTransform(std::span<const Point> transformed)
-    : ProjectiveTransform() {
+PerspectiveTransform<TValue,Dimension>::PerspectiveTransform(std::span<const Point> transformed)
+    : PerspectiveTransform() {
         CIE_OUT_OF_RANGE_CHECK(transformed.size() == (Size(1) << Dimension))
 
         CIE_BEGIN_EXCEPTION_TRACING
@@ -32,22 +32,22 @@ ProjectiveTransform<TValue,Dimension>::ProjectiveTransform(std::span<const Point
 
 
 template <concepts::Numeric TValue, unsigned Dimension>
-ProjectiveTransformDerivative<TValue,Dimension>::ProjectiveTransformDerivative() noexcept
-    : ProjectiveTransformDerivative(TransformationMatrix::makeIdentityMatrix())
+PerspectiveTransformDerivative<TValue,Dimension>::PerspectiveTransformDerivative() noexcept
+    : PerspectiveTransformDerivative(TransformationMatrix::makeIdentityMatrix())
 {
 }
 
 
 template <concepts::Numeric TValue, unsigned Dimension>
-ProjectiveTransformDerivative<TValue,Dimension>::ProjectiveTransformDerivative(Ref<const ProjectiveTransform<TValue,Dimension>> rProjection)
-    : ProjectiveTransformDerivative(rProjection.getTransformationMatrix())
+PerspectiveTransformDerivative<TValue,Dimension>::PerspectiveTransformDerivative(Ref<const PerspectiveTransform<TValue,Dimension>> rTransform)
+    : PerspectiveTransformDerivative(rTransform.getTransformationMatrix())
 {
 }
 
 
 template <concepts::Numeric TValue, unsigned Dimension>
-ProjectiveTransformDerivative<TValue,Dimension>::ProjectiveTransformDerivative(Ref<const TransformationMatrix> rProjectionMatrix) noexcept
-    : _projectionMatrix(rProjectionMatrix)
+PerspectiveTransformDerivative<TValue,Dimension>::PerspectiveTransformDerivative(Ref<const TransformationMatrix> rTransformationMatrix) noexcept
+    : _transformationMatrix(rTransformationMatrix)
 {
 }
 
@@ -57,11 +57,11 @@ namespace detail {
 /// @brief Direct linear transform (DLT) computing the homogeneous matrix of a
 ///        perspective projection from @f$ 2^D @f$ point correspondences.
 template <class TValue, unsigned Dimension>
-struct ComputeProjectiveMatrix {
-    using Point = typename ProjectiveTransform<TValue,Dimension>::Point;
+struct ComputePerspectiveMatrix {
+    using Point = typename PerspectiveTransform<TValue,Dimension>::Point;
 
     using TransformationMatrix =
-        typename ProjectiveTransform<TValue,Dimension>::TransformationMatrix;
+        typename PerspectiveTransform<TValue,Dimension>::TransformationMatrix;
 
     static void compute(
         std::span<const Point> transformed,
@@ -125,21 +125,21 @@ struct ComputeProjectiveMatrix {
                             solution[iRow * (Dimension + 1) + iColumn];
             CIE_END_EXCEPTION_TRACING
     }
-}; // struct ComputeProjectiveMatrix
+}; // struct ComputePerspectiveMatrix
 
 
 } // namespace detail
 
 
 template <concepts::Numeric TValue, unsigned Dimension>
-ProjectiveTransform<TValue,Dimension>::ProjectiveTransform() noexcept
-    : ProjectiveTransform(TransformationMatrix::makeIdentityMatrix())
+PerspectiveTransform<TValue,Dimension>::PerspectiveTransform() noexcept
+    : PerspectiveTransform(TransformationMatrix::makeIdentityMatrix())
 {
 }
 
 
 template <concepts::Numeric TValue, unsigned Dimension>
-ProjectiveTransform<TValue,Dimension>::ProjectiveTransform(RightRef<TransformationMatrix> rMatrix) noexcept
+PerspectiveTransform<TValue,Dimension>::PerspectiveTransform(RightRef<TransformationMatrix> rMatrix) noexcept
     : _transformationMatrix(std::move(rMatrix))
 {
 }
@@ -147,11 +147,11 @@ ProjectiveTransform<TValue,Dimension>::ProjectiveTransform(RightRef<Transformati
 
 template <concepts::Numeric TValue, unsigned Dimension>
 void
-ProjectiveTransform<TValue,Dimension>::computeTransformationMatrix(
+PerspectiveTransform<TValue,Dimension>::computeTransformationMatrix(
     std::span<const Point> transformed,
     Ref<TransformationMatrix> rMatrix) {
         CIE_BEGIN_EXCEPTION_TRACING
-            detail::ComputeProjectiveMatrix<TValue,Dimension>::compute(
+            detail::ComputePerspectiveMatrix<TValue,Dimension>::compute(
                 transformed,
                 rMatrix);
         CIE_END_EXCEPTION_TRACING
@@ -159,39 +159,39 @@ ProjectiveTransform<TValue,Dimension>::computeTransformationMatrix(
 
 
 template <concepts::Numeric TValue, unsigned Dimension>
-typename ProjectiveTransform<TValue,Dimension>::Inverse
-ProjectiveTransform<TValue,Dimension>::makeInverse() const {
+typename PerspectiveTransform<TValue,Dimension>::Inverse
+PerspectiveTransform<TValue,Dimension>::makeInverse() const {
     CIE_BEGIN_EXCEPTION_TRACING
-        return ProjectiveTransform<TValue,Dimension>(
-            typename ProjectiveTransform<TValue,Dimension>::TransformationMatrix(this->getTransformationMatrix().wrapped().inverse())
+        return PerspectiveTransform<TValue,Dimension>(
+            typename PerspectiveTransform<TValue,Dimension>::TransformationMatrix(this->getTransformationMatrix().wrapped().inverse())
         );
     CIE_END_EXCEPTION_TRACING
 }
 
 
 template <concepts::Numeric TValue, unsigned Dimension>
-typename ProjectiveTransform<TValue,Dimension>::Derivative
-ProjectiveTransform<TValue,Dimension>::makeDerivative() const {
-    return ProjectiveTransformDerivative<TValue,Dimension>(*this);
+typename PerspectiveTransform<TValue,Dimension>::Derivative
+PerspectiveTransform<TValue,Dimension>::makeDerivative() const {
+    return PerspectiveTransformDerivative<TValue,Dimension>(*this);
 }
 
 
 template <concepts::Numeric TValue, unsigned Dimension>
-inline Ref<const typename ProjectiveTransform<TValue,Dimension>::TransformationMatrix>
-ProjectiveTransform<TValue,Dimension>::getTransformationMatrix() const noexcept {
+inline Ref<const typename PerspectiveTransform<TValue,Dimension>::TransformationMatrix>
+PerspectiveTransform<TValue,Dimension>::getTransformationMatrix() const noexcept {
     return _transformationMatrix;
 }
 
 
 template <concepts::Numeric TValue, unsigned Dimension>
-inline Ref<typename ProjectiveTransform<TValue,Dimension>::TransformationMatrix>
-ProjectiveTransform<TValue,Dimension>::getTransformationMatrix() noexcept {
+inline Ref<typename PerspectiveTransform<TValue,Dimension>::TransformationMatrix>
+PerspectiveTransform<TValue,Dimension>::getTransformationMatrix() noexcept {
     return _transformationMatrix;
 }
 
 
 template <concepts::Numeric TValue, unsigned Dimension>
-void ProjectiveTransform<TValue,Dimension>::serialize(
+void PerspectiveTransform<TValue,Dimension>::serialize(
     Ref<cie::io::Traits::SerializerStream> rStream,
     tags::Binary) const {
         cie::io::BinarySerializer::serialize(
@@ -202,20 +202,20 @@ void ProjectiveTransform<TValue,Dimension>::serialize(
 
 
 template <concepts::Numeric TValue, unsigned Dimension>
-void ProjectiveTransformDerivative<TValue,Dimension>::serialize(
+void PerspectiveTransformDerivative<TValue,Dimension>::serialize(
     Ref<cie::io::Traits::SerializerStream> rStream,
     tags::Binary) const {
         cie::io::BinarySerializer::serialize(
             rStream,
-            _projectionMatrix.data(),
-            _projectionMatrix.size());
+            _transformationMatrix.data(),
+            _transformationMatrix.size());
 }
 
 
-CIE_FEM_INSTANTIATE_TEMPLATE(ProjectiveTransformDerivative);
+CIE_FEM_INSTANTIATE_TEMPLATE(PerspectiveTransformDerivative);
 
 
-CIE_FEM_INSTANTIATE_TEMPLATE(ProjectiveTransform);
+CIE_FEM_INSTANTIATE_TEMPLATE(PerspectiveTransform);
 
 
 } // namespace cie::fem::maths

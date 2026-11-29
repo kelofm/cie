@@ -33,7 +33,7 @@ class ImageLoader:
 class InteractiveTransform:
 
     def __init__(self,
-                 transformType = cie.fem.maths.ProjectiveTransform2D,
+                 transformType = cie.fem.maths.PerspectiveTransform2D,
                  valueSource: typing.Optional[str] = None):
         # Interactive state
         self.__i_selectedVertex: typing.Optional[int] = None
@@ -306,7 +306,7 @@ class InteractiveTransform:
                 2 : 2,
                 3 : None
             }
-        elif isinstance(self.__transform, cie.fem.maths.ProjectiveTransform2D):
+        elif isinstance(self.__transform, cie.fem.maths.PerspectiveTransform2D):
             map = {
                 0 : 0,
                 1 : 1,
@@ -355,8 +355,8 @@ if __name__ == "__main__":
                         "--transform-type",
                         type = str,
                         dest = "transformType",
-                        choices = ["scale", "scale-translate", "translate-scale", "affine", "projective"],
-                        default = "projective")
+                        choices = ["scale", "scale-translate", "translate-scale", "affine", "perspective"],
+                        default = "perspective")
     parser.add_argument("-i",
                         "--image-url",
                         type = str,
@@ -375,7 +375,7 @@ if __name__ == "__main__":
             "scale-translate"   : cie.fem.maths.ScaleTranslateTransform2D,
             "translate-scale"   : cie.fem.maths.TranslateScaleTransform2D,
             "affine"            : cie.fem.maths.AffineTransform2D,
-            "projective"        : cie.fem.maths.ProjectiveTransform2D
+            "perspective"       : cie.fem.maths.PerspectiveTransform2D
         }[arguments.transformType],
         valueSource = arguments.imageURL
     ).run()

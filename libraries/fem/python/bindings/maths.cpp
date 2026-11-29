@@ -6,7 +6,7 @@
 #include "packages/maths/inc/OrthogonalScaleTransform.hpp"
 #include "packages/maths/inc/ScaleTranslateTransform.hpp"
 #include "packages/maths/inc/AffineTransform.hpp"
-#include "packages/maths/inc/ProjectiveTransform.hpp"
+#include "packages/maths/inc/PerspectiveTransform.hpp"
 #include "packages/utilities/inc/kernel.hpp"
 
 // --- Utility Includes ---
@@ -210,38 +210,38 @@ void makeFEMMathsBindings(Ref<pybind11::module_> rModule) {
     }
 
     {
-        auto projectiveTransformDerivative2D = pybind11::class_<ProjectiveTransformDerivative<double,2>>(submodule, "ProjectiveTransformDerivative2D")
+        auto perspectiveTransformDerivative2D = pybind11::class_<PerspectiveTransformDerivative<double,2>>(submodule, "PerspectiveTransformDerivative2D")
             .def(pybind11::init<>())
-            .def("evaluateDeterminant", [] (Ref<ProjectiveTransformDerivative<double,2>> rThis, Ref<const StaticArray<double,2>> rArgument) {
+            .def("evaluateDeterminant", [] (Ref<PerspectiveTransformDerivative<double,2>> rThis, Ref<const StaticArray<double,2>> rArgument) {
                 std::vector<double> buffer(rThis.bufferSize());
                 return rThis.evaluateDeterminant(rArgument, buffer);
             })
             ;
         addMatrixExpressionInterface<
-            ProjectiveTransformDerivative<double,2>,
+            PerspectiveTransformDerivative<double,2>,
             /*InDimension*/ 2,
             /*OutRows    */ 2,
-            /*OutColumns */ 2>(projectiveTransformDerivative2D);
+            /*OutColumns */ 2>(perspectiveTransformDerivative2D);
     }
 
     {
-        auto projectiveTransform2D = pybind11::class_<ProjectiveTransform<double,2>>(submodule, "ProjectiveTransform2D")
+        auto perspectiveTransform2D = pybind11::class_<PerspectiveTransform<double,2>>(submodule, "PerspectiveTransform2D")
             .def(pybind11::init<>())
             .def(pybind11::init([](const std::vector<StaticArray<double,2>>& rTransformed){
-                    std::vector<ProjectiveTransform<double,2>::Point> transformed;
+                    std::vector<PerspectiveTransform<double,2>::Point> transformed;
                     transformed.reserve(rTransformed.size());
                     for (const auto& rVertex : rTransformed) {
                         transformed.push_back({rVertex[0], rVertex[1]});
                     }
-                    return ProjectiveTransform<double,2>(transformed);
+                    return PerspectiveTransform<double,2>(transformed);
                 }))
-            .def("makeDerivative", &ProjectiveTransform<double,2>::makeDerivative)
-            .def("makeInverse", &ProjectiveTransform<double,2>::makeInverse)
+            .def("makeDerivative", &PerspectiveTransform<double,2>::makeDerivative)
+            .def("makeInverse", &PerspectiveTransform<double,2>::makeInverse)
             ;
         addVectorExpressionInterface<
-            ProjectiveTransform<double,2>,
+            PerspectiveTransform<double,2>,
             /*InDimension */ 2,
-            /*OutDimension*/ 2>(projectiveTransform2D);
+            /*OutDimension*/ 2>(perspectiveTransform2D);
     }
 }
 

@@ -212,7 +212,7 @@ concept JacobianExpression =
 ///          - @ref cie::fem::maths::ScaleTranslateTransform "ScaleTranslateTransform"
 ///          - @ref cie::fem::maths::TranslateScaleTransform "TranslateScaleTransform"
 ///          - @ref cie::fem::maths::AffineTransform "AffineTransform"
-///          - @ref cie::fem::maths::ProjectiveTransform "ProjectiveTransform"
+///          - @ref cie::fem::maths::PerspectiveTransform "PerspectiveTransform"
 /// @ingroup fem
 template <class T>
 concept SpatialTransform =

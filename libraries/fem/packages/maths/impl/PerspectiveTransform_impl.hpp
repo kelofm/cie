@@ -1,7 +1,7 @@
 #pragma once
 
 // --- FEM Includes ---
-#include "packages/maths/inc/ProjectiveTransform.hpp"
+#include "packages/maths/inc/PerspectiveTransform.hpp"
 
 // --- Linalg Includes ---
 #include "packages/overloads/inc/matrix_operators.hpp"
@@ -17,7 +17,7 @@ namespace cie::fem::maths {
 
 
 template <concepts::Numeric TValue, unsigned Dimension>
-void ProjectiveTransformDerivative<TValue,Dimension>::evaluate(
+void PerspectiveTransformDerivative<TValue,Dimension>::evaluate(
     ConstSpan in,
     Span out,
     BufferSpan) const {
@@ -27,7 +27,7 @@ void ProjectiveTransformDerivative<TValue,Dimension>::evaluate(
         homogenizedInput.back() = static_cast<TValue>(1);
 
         // Compute the denominator shared by all entries in the output matrix.
-        const auto lastRow = _projectionMatrix.wrapped()(Dimension, Eigen::placeholders::all);
+        const auto lastRow = _transformationMatrix.wrapped()(Dimension, Eigen::placeholders::all);
         const TValue lastRowProduct = std::inner_product(
             homogenizedInput.begin(),
             homogenizedInput.end(),
@@ -40,7 +40,7 @@ void ProjectiveTransformDerivative<TValue,Dimension>::evaluate(
 
         auto itOut = out.data();
         for (unsigned iRow=0u; iRow<Dimension; ++iRow) {
-            const auto row = _projectionMatrix.wrapped()(iRow, Eigen::placeholders::all);
+            const auto row = _transformationMatrix.wrapped()(iRow, Eigen::placeholders::all);
             const TValue rowProduct = std::inner_product(
                 homogenizedInput.begin(),
                 homogenizedInput.end(),
@@ -48,14 +48,14 @@ void ProjectiveTransformDerivative<TValue,Dimension>::evaluate(
                 static_cast<TValue>(0));
 
             for (unsigned iColumn=0u; iColumn<Dimension; ++iColumn) {
-                *itOut++ = scale * (_projectionMatrix.wrapped()(iRow, iColumn) * lastRowProduct - _projectionMatrix(Dimension, iColumn) * rowProduct);
+                *itOut++ = scale * (_transformationMatrix.wrapped()(iRow, iColumn) * lastRowProduct - _transformationMatrix(Dimension, iColumn) * rowProduct);
             } // for iColumn in range(Dimension)
         } // for iRow in range(Dimension)
 }
 
 
 template <concepts::Numeric TValue, unsigned Dimension>
-TValue ProjectiveTransformDerivative<TValue,Dimension>::evaluateDeterminant(ConstSpan in, BufferSpan buffer) const {
+TValue PerspectiveTransformDerivative<TValue,Dimension>::evaluateDeterminant(ConstSpan in, BufferSpan buffer) const {
     StaticArray<TValue,Dimension*Dimension> derivative;
     this->evaluate(in, derivative, buffer);
     return Eigen::Map<Eigen::Matrix<TValue,Dimension,Dimension>>(derivative.data()).determinant();
@@ -63,31 +63,31 @@ TValue ProjectiveTransformDerivative<TValue,Dimension>::evaluateDeterminant(Cons
 
 
 template <concepts::Numeric TValue, unsigned Dimension>
-constexpr unsigned ProjectiveTransformDerivative<TValue,Dimension>::size() noexcept {
+constexpr unsigned PerspectiveTransformDerivative<TValue,Dimension>::size() noexcept {
     return Dimension * Dimension;
 }
 
 
 template <concepts::Numeric TValue, unsigned Dimension>
-constexpr unsigned ProjectiveTransformDerivative<TValue,Dimension>::bufferSize() noexcept {
+constexpr unsigned PerspectiveTransformDerivative<TValue,Dimension>::bufferSize() noexcept {
     return 0u;
 }
 
 
 template <concepts::Numeric TValue, unsigned Dimension>
-constexpr unsigned ProjectiveTransform<TValue,Dimension>::size() noexcept {
+constexpr unsigned PerspectiveTransform<TValue,Dimension>::size() noexcept {
     return Dimension;
 }
 
 
 template <concepts::Numeric TValue, unsigned Dimension>
-constexpr unsigned ProjectiveTransform<TValue,Dimension>::bufferSize() noexcept {
+constexpr unsigned PerspectiveTransform<TValue,Dimension>::bufferSize() noexcept {
     return 0u;
 }
 
 
 template <concepts::Numeric TValue, unsigned Dimension>
-void ProjectiveTransform<TValue,Dimension>::evaluate(
+void PerspectiveTransform<TValue,Dimension>::evaluate(
     ConstSpan in,
     Span out,
     BufferSpan) const {
@@ -126,9 +126,9 @@ void ProjectiveTransform<TValue,Dimension>::evaluate(
 
 template <concepts::Numeric TValue, unsigned Dimension>
 template <class TStream, class TA>
-void ProjectiveTransform<TValue,Dimension>::deserialize(
+void PerspectiveTransform<TValue,Dimension>::deserialize(
     Ref<TStream> rStream,
-    Ref<ProjectiveTransform> rInstance,
+    Ref<PerspectiveTransform> rInstance,
     Ref<const TA> rAllocator,
     tags::Binary) {
         cie::io::BinarySerializer::deserialize(
@@ -141,15 +141,15 @@ void ProjectiveTransform<TValue,Dimension>::deserialize(
 
 template <concepts::Numeric TValue, unsigned Dimension>
 template <class TStream, class TA>
-void ProjectiveTransformDerivative<TValue,Dimension>::deserialize(
+void PerspectiveTransformDerivative<TValue,Dimension>::deserialize(
     Ref<TStream> rStream,
-    Ref<ProjectiveTransformDerivative> rInstance,
+    Ref<PerspectiveTransformDerivative> rInstance,
     Ref<const TA> rAllocator,
     tags::Binary) {
         cie::io::BinarySerializer::deserialize(
             rStream,
-            rInstance._projectionMatrix.data(),
-            rInstance._projectionMatrix.size(),
+            rInstance._transformationMatrix.data(),
+            rInstance._transformationMatrix.size(),
             rAllocator);
 }
 

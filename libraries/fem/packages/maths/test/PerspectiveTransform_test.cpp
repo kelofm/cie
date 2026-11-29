@@ -2,7 +2,7 @@
 #include "packages/testing/inc/essentials.hpp"
 
 // --- FEM Includes ---
-#include "packages/maths/inc/ProjectiveTransform.hpp"
+#include "packages/maths/inc/PerspectiveTransform.hpp"
 #include "packages/utilities/inc/kernel.hpp"
 
 // --- STL Includes ---
@@ -12,15 +12,15 @@
 namespace cie::fem::maths {
 
 
-CIE_TEST_CASE("ProjectiveTransform", "[maths]") {
-    CIE_TEST_CASE_INIT("ProjectiveTransform")
+CIE_TEST_CASE("PerspectiveTransform", "[maths]") {
+    CIE_TEST_CASE_INIT("PerspectiveTransform")
 
     {
         CIE_TEST_CASE_INIT("2D")
 
         constexpr unsigned Dimension = 2u;
         using Point = Kernel<Dimension,double>::Point;
-        using Transform = ProjectiveTransform<double,Dimension>;
+        using Transform = PerspectiveTransform<double,Dimension>;
         CIE_TEST_CHECK(SpatialTransform<Transform>);
 
         StaticArray<Point,4> transformedPoints {
@@ -97,7 +97,7 @@ CIE_TEST_CASE("ProjectiveTransform", "[maths]") {
 
         constexpr unsigned Dimension = 3u;
         using Point = Kernel<Dimension,double>::Point;
-        using Transform = ProjectiveTransform<double,Dimension>;
+        using Transform = PerspectiveTransform<double,Dimension>;
         CIE_TEST_CHECK(SpatialTransform<Transform>);
         std::vector<double> buffer;
 
