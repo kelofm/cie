@@ -16,8 +16,10 @@
 #include "packages/macros/inc/checks.hpp"
 
 // --- STL Includes ---
+#include <limits> // numeric_limits
 #include <optional> // optional
 #include <ranges> // transform_view
+#include <vector>
 
 
 namespace cie::fem {
@@ -30,11 +32,25 @@ private:
         DynamicArray<std::optional<std::size_t>>    // <== DoF indices of its basis functions
     >;
 
-    static auto makeIndexView(Ref<const DoFMap::mapped_type> rIndices) {
-        return std::ranges::transform_view(
-            rIndices,
-            [](DoFMap::mapped_type::value_type maybeIndex){return maybeIndex.value();}
-        );
+    static std::vector<std::size_t>
+    makeDenseView(Ref<const DoFMap::mapped_type> rIndices) {
+        std::vector<std::size_t> out;
+        out.reserve(rIndices.size());
+        for (const auto maybeIndex : rIndices)
+            out.push_back(maybeIndex.has_value()
+                              ? maybeIndex.value()
+                              : std::numeric_limits<std::size_t>::max());
+        return out;
+    }
+
+    static std::vector<std::size_t>
+    makeActiveView(Ref<const DoFMap::mapped_type> rIndices) {
+        std::vector<std::size_t> out;
+        out.reserve(rIndices.size());
+        for (const auto maybeIndex : rIndices)
+            if (maybeIndex.has_value())
+                out.push_back(maybeIndex.value());
+        return out;
     }
 
 public:
@@ -130,7 +146,7 @@ public:
     auto values() const {
         return std::ranges::transform_view(
             _dofMap,
-            [](const auto& rPair) {return Assembler::makeIndexView(rPair.second);}
+            [](const auto& rPair) {return Assembler::makeActiveView(rPair.second);}
         );
     }
 
@@ -140,15 +156,27 @@ public:
             [](const auto& rPair) {
                 return std::make_pair(
                     rPair.first,
-                    Assembler::makeIndexView(rPair.second));
+                    Assembler::makeActiveView(rPair.second));
             }
         );
     }
 
-    auto operator[](VertexID vertexID) const {
+    /// @brief Dense local DoF map; inactive entries are `max(size_t)`.
+    auto denseDofs(VertexID vertexID) const {
         const auto it = _dofMap.find(vertexID);
         CIE_OUT_OF_RANGE_CHECK(it != _dofMap.end(), vertexID)
-        return this->makeIndexView(it->second);
+        return this->makeDenseView(it->second);
+    }
+
+    /// @brief Active local DoF map.
+    auto activeDofs(VertexID vertexID) const {
+        const auto it = _dofMap.find(vertexID);
+        CIE_OUT_OF_RANGE_CHECK(it != _dofMap.end(), vertexID)
+        return this->makeActiveView(it->second);
+    }
+
+    auto operator[](VertexID vertexID) const {
+        return this->denseDofs(vertexID);
     }
 
 private:

@@ -34,7 +34,10 @@ void Assembler::addCell(VertexID cellID, std::span<const std::size_t> dofs) {
         rDofs.clear();
         rDofs.reserve(dofs.size());
         for (const std::size_t iDof : dofs) {
-            if (iDof == std::numeric_limits<std::size_t>::max()) continue;
+            if (iDof == std::numeric_limits<std::size_t>::max()) {
+                rDofs.emplace_back(std::nullopt);
+                continue;
+            }
             rDofs.emplace_back(iDof);
             _dofCounter = std::max(_dofCounter, iDof + 1);
         } // for iDof
@@ -146,12 +149,12 @@ void Assembler::makeCSRMatrix(
                 const std::span<const VertexID> cellIDs = maybeCellIDs.value();
                 if (threadCount < 2) {
                     for (VertexID cellID : cellIDs)
-                        job(this->operator[](cellID));
+                        job(this->activeDofs(cellID));
                 } else {
                     mp::ParallelFor<>(rThreadPool.value()).execute(
                         cellIDs.begin(),
                         cellIDs.end(),
-                        [&job, this] (VertexID cellID) {job(this->operator[](cellID));});
+                        [&job, this] (VertexID cellID) {job(this->activeDofs(cellID));});
                 }
             } // if maybeCellIDs.has_value
         }

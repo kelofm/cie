@@ -306,7 +306,7 @@ BoundaryMesh generateBoundaryMesh(
                         {}));
                     boundaryCells.emplace_back(
                         id,
-                        0ul,
+                        cells[rParametricSegment.iCell].ansatzID(),
                         maths::AffineEmbedding<Scalar,1u,Dimension>(segmentEndPoints),
                         state,
                         cells[rParametricSegment.iCell]);
@@ -444,8 +444,6 @@ integrateBoundaryConstraints(
                         rBoundaryCell.getEmbeddingCell());
             };
 
-            const std::size_t ansatzSize = rMesh.data().ansatz(0).size();
-
             // Boundary cell IDs are dense (0 .. N-1) and match the order of the
             // boundary cell container, so they can be looked up directly
             // instead of scanning the container for every cell.
@@ -462,14 +460,31 @@ integrateBoundaryConstraints(
             const auto lhsIntegralSink = [&] (
                 std::span<const VertexID> cellIDs,
                 std::span<const Scalar> results) {
+                    std::vector<std::size_t> resultOffsets(cellIDs.size() + 1ul, 0ul);
+                    std::vector<std::size_t> localSizes(cellIDs.size());
                     for (std::size_t iCell=0ul; iCell<cellIDs.size(); ++iCell) {
-                        const VertexID embeddingCellID = boundaryCellByID(cellIDs[iCell]).getEmbeddingCell().id();
+                        const auto& rEmbeddingCell =
+                            boundaryCellByID(cellIDs[iCell]).getEmbeddingCell();
+                        localSizes[iCell] = rMesh.data().ansatz(
+                            rEmbeddingCell.ansatzID()).size();
+                        resultOffsets[iCell + 1] = resultOffsets[iCell]
+                            + localSizes[iCell] * localSizes[iCell];
+                    } // for iCell
+
+                    CIE_CHECK(
+                        resultOffsets.back() == results.size(),
+                        "Boundary integrand output does not match the local systems")
+
+                    for (std::size_t iCell=0ul; iCell<cellIDs.size(); ++iCell) {
+                        const auto& rEmbeddingCell =
+                            boundaryCellByID(cellIDs[iCell]).getEmbeddingCell();
+                        const std::size_t localSize = localSizes[iCell];
                         const std::span<const Scalar> contribution(
-                            results.data() + iCell * ansatzSize * ansatzSize,
-                            ansatzSize * ansatzSize);
+                            results.data() + resultOffsets[iCell],
+                            localSize * localSize);
                         rAssembler.addContribution<tags::SMP,int>(
                             contribution,
-                            embeddingCellID,
+                            rEmbeddingCell.id(),
                             constraintGradient.rowExtents(),
                             constraintGradient.columnIndices(),
                             constraintGradient.entries());
@@ -478,14 +493,30 @@ integrateBoundaryConstraints(
             const auto rhsIntegralSink = [&] (
                 std::span<const VertexID> cellIDs,
                 std::span<const Scalar> results) {
+                    std::vector<std::size_t> resultOffsets(cellIDs.size() + 1ul, 0ul);
+                    std::vector<std::size_t> localSizes(cellIDs.size());
                     for (std::size_t iCell=0ul; iCell<cellIDs.size(); ++iCell) {
-                        const VertexID embeddingCellID = boundaryCellByID(cellIDs[iCell]).getEmbeddingCell().id();
+                        const auto& rEmbeddingCell =
+                            boundaryCellByID(cellIDs[iCell]).getEmbeddingCell();
+                        localSizes[iCell] = rMesh.data().ansatz(
+                            rEmbeddingCell.ansatzID()).size();
+                        resultOffsets[iCell + 1] = resultOffsets[iCell]
+                            + localSizes[iCell];
+                    } // for iCell
+
+                    CIE_CHECK(
+                        resultOffsets.back() == results.size(),
+                        "Boundary integrand output does not match the local systems")
+
+                    for (std::size_t iCell=0ul; iCell<cellIDs.size(); ++iCell) {
+                        const auto& rEmbeddingCell =
+                            boundaryCellByID(cellIDs[iCell]).getEmbeddingCell();
                         const std::span<const Scalar> contribution(
-                            results.data() + iCell * ansatzSize,
-                            ansatzSize);
+                            results.data() + resultOffsets[iCell],
+                            localSizes[iCell]);
                         rAssembler.addContribution<tags::SMP>(
                             contribution,
-                            embeddingCellID,
+                            rEmbeddingCell.id(),
                             std::span<Scalar>(rConstraintGaps));
                     }
             };

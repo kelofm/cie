@@ -56,7 +56,7 @@ public:
         Ref<const geo::FlatAABBoxTree<Value,PhysicalDimension>> rBVH,
         std::span<const std::span<const Value>> fieldValues,
         std::uint8_t fieldComponentCount,
-        std::span<const std::uint8_t> dofOrders,
+        bool componentOrders,
         std::span<const std::uint8_t> outputOrders,
         std::span<const std::span<Value>> out,
         OptionalRef<mp::ThreadPoolBase> rMaybeThreads = {});

@@ -71,6 +71,7 @@ template <unsigned Dim, class TIndex = std::uint32_t> class TestSpace {
         _locations.resize(cellCount);
         _maskStorage.assign(cellCount * capacity, std::uint8_t(0));
         _locationStorage.assign(cellCount * capacity, Space::invalidIndex);
+        _dofOrderStorage.assign(cellCount * capacity, std::uint8_t(0));
 
         _space.reset();
         _space.emplace(*_tree,
@@ -78,7 +79,8 @@ template <unsigned Dim, class TIndex = std::uint32_t> class TestSpace {
                        _masks,
                        _locations,
                        _maskStorage,
-                       _locationStorage);
+                       _locationStorage,
+                       _dofOrderStorage);
     }
 
     private:
@@ -93,6 +95,8 @@ template <unsigned Dim, class TIndex = std::uint32_t> class TestSpace {
     std::vector<std::uint8_t> _maskStorage;
 
     std::vector<Size> _locationStorage;
+
+    std::vector<std::uint8_t> _dofOrderStorage;
 
     std::optional<Space> _space;
 }; // class TestSpace
@@ -466,6 +470,22 @@ CIE_TEST_CASE("HpSpace", "[refinement]") {
         host.setDegrees(degrees);
 
         CIE_TEST_CHECK(host.space().leafCount() == 5);
+        checkMaskInvariants(host.space());
+        checkLocationInvariants(host.space());
+    }
+
+    CIE_TEST_SECTION("Rebuild after derefinement") {
+        TestSpace<2> host(makeTwoBaseCells(), 1u);
+        host.tree().split(host.tree().rootCell(1));
+        host.rebuild();
+
+        CIE_TEST_CHECK(host.space().leafCount() == 5);
+
+        host.tree().derefine(host.tree().rootCell(1));
+        host.tree().renumber();
+        host.rebuild();
+
+        CIE_TEST_CHECK(host.space().leafCount() == 2);
         checkMaskInvariants(host.space());
         checkLocationInvariants(host.space());
     }

@@ -13,14 +13,20 @@ Cell::Cell(
     AnsatzID ansatzID,
     Scalar diffusivity,
     OrientedAxes<Dimension> axes,
-    RightRef<SpatialTransform> rSpatialTransform) noexcept
+    RightRef<SpatialTransform> rSpatialTransform,
+    maths::BasisMask<Dimension> activeContext,
+    std::span<const Size> dofs,
+    std::span<const std::uint8_t> orders) noexcept
     : BoxBase(),
       CellBase(
         id,
         ansatzID,
         axes,
         std::move(rSpatialTransform),
-        std::move(diffusivity))
+        std::move(diffusivity)),
+      _activeContext(activeContext),
+      _dofs(dofs),
+      _orders(orders)
 {}
 
 

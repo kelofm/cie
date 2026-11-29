@@ -11,6 +11,10 @@
 #include "packages/concurrency/inc/ParallelFor.hpp"
 
 
+// --- STL Includes ---
+#include <limits>
+
+
 namespace cie::io {
 
 
@@ -239,10 +243,22 @@ void VTKHDF::Output::writeFieldVariables(
                 Ref<std::vector<TValue>> rAnsatzBuffer,
                 Ref<std::vector<TValue>> rExpressionBuffer) -> void {
                     Ref<const TCell> rCell = cells[iCell];
-                    const auto& rGlobalDofIndices = rAssembler[rCell.id()];
                     const auto& rAnsatz = rMesh.data().ansatz(rCell.ansatzID());
                     rAnsatzBuffer.resize(rAnsatz.size());
                     rExpressionBuffer.resize(rAnsatz.bufferSize());
+
+                    std::span<const std::size_t> globalDofIndices;
+                    std::vector<std::size_t> fallbackDofs;
+                    if constexpr (requires { rCell.dofs(); }) {
+                        globalDofIndices = rCell.dofs();
+                    } else {
+                        const auto dofs = rAssembler[rCell.id()];
+                        fallbackDofs.assign(dofs.begin(), dofs.end());
+                        globalDofIndices = fallbackDofs;
+                    }
+                    CIE_CHECK(
+                        globalDofIndices.size() == rAnsatzBuffer.size(),
+                        "The cell's DoF map does not match its ansatz size")
 
                     std::array<TValue,TCell::ParametricDimension> parametricCoordinates;
                     std::array<std::uint8_t,TCell::ParametricDimension> state;
@@ -276,7 +292,9 @@ void VTKHDF::Output::writeFieldVariables(
                                 Ref<TValue> rOutputComponent = fieldVariableOutput[iField][iOutputComponentBegin + iComponent];
                                 rOutputComponent = static_cast<TValue>(0);
                                 for (std::size_t iAnsatz=0ul; iAnsatz<rAnsatzBuffer.size(); ++iAnsatz) {
-                                    const std::size_t iGlobalDof = componentCounts[iField] * rGlobalDofIndices[iAnsatz] + iComponent;
+                                    if (globalDofIndices[iAnsatz] == std::numeric_limits<std::size_t>::max())
+                                        continue;
+                                    const std::size_t iGlobalDof = componentCounts[iField] * globalDofIndices[iAnsatz] + iComponent;
                                     rOutputComponent += fieldVariables[iField].second[iGlobalDof] * rAnsatzBuffer[iAnsatz];
                                 } // for iAnsatz in range(rAnsatzBuffer.size())
                             } // for iComponent in range(componentCounts.size())

@@ -58,9 +58,13 @@ void AnsatzSpacePostprocessor<TA,PD>::interpolate(
             for (std::size_t iOutputOrder=0ul; iOutputOrder<outputOrders.size(); ++iOutputOrder) {
                 const auto outputOrder = outputOrders[iOutputOrder];
                 for (std::size_t iAnsatz=0ul; iAnsatz<ansatzValueBuffer.size(); ++iAnsatz) {
+                    const std::size_t iDof =
+                        dofIndices[iFieldComponent * ansatzValueBuffer.size() + iAnsatz];
+                    if (iDof == std::numeric_limits<std::size_t>::max())
+                        continue;
                     if (dofOrders[iAnsatz] == outputOrder) {
-                        out[iFieldComponent * outputOrders.size() + iOutputOrder] += ansatzValueBuffer[iAnsatz] * fieldValues[
-                            dofIndices[iFieldComponent * ansatzValueBuffer.size() + iAnsatz]];
+                        out[iFieldComponent * outputOrders.size() + iOutputOrder] +=
+                            ansatzValueBuffer[iAnsatz] * fieldValues[iDof];
                     }
                 } // for iAnsatz in range(ansatzValueBuffer.size())
             } // for outputOrder
@@ -82,7 +86,7 @@ void AnsatzSpacePostprocessor<TA,PhysicalDimension>::interpolate(
     Ref<const geo::FlatAABBoxTree<Value,PhysicalDimension>> rBVH,
     std::span<const std::span<const Value>> fieldValues,
     std::uint8_t fieldComponentCount,
-    std::span<const std::uint8_t> dofOrders,
+    bool componentOrders,
     std::span<const std::uint8_t> outputOrders,
     std::span<const std::span<Value>> out,
     OptionalRef<mp::ThreadPoolBase> rMaybeThreads) {
@@ -120,12 +124,14 @@ void AnsatzSpacePostprocessor<TA,PhysicalDimension>::interpolate(
         using PhysicalKernel = Kernel<PhysicalDimension,Value>;
 
         CIE_BEGIN_EXCEPTION_TRACING
+        (void)rAssembler;
             const auto kernel = [&] (
                 std::size_t iPoint,
                 Ref<std::vector<Value>> rOutputBuffer,
                 Ref<std::vector<std::size_t>> rDoFIndexBuffer,
                 Ref<std::vector<Value>> rAnsatzValueBuffer,
                 Ref<std::vector<Value>> rAnsatzBuffer) -> void {
+                    std::vector<std::uint8_t> zeroOrders;
                     const std::span<const PhysicalCoordinate<Value>,PhysicalDimension> physicalCoordinates(
                         physicalPoints.data() + iPoint * PhysicalDimension,
                         PhysicalDimension);
@@ -141,17 +147,30 @@ void AnsatzSpacePostprocessor<TA,PhysicalDimension>::interpolate(
                         rCell.transform(physicalCoordinates, parametricCoordinates, {});
 
                         // Resize required buffers.
-                        const auto& rDoFs = rAssembler[rCell.id()];
+                        const auto rDoFs = rCell.dofs();
                         Ref<const TA> rAnsatz = rMesh.data().ansatz(rCell.ansatzID());
                         rDoFIndexBuffer.resize(rDoFs.size());
                         rAnsatzValueBuffer.resize(rAnsatz.size());
                         rAnsatzBuffer.resize(rAnsatz.bufferSize());
+                        CIE_CHECK(
+                            rDoFs.size() == rAnsatz.size(),
+                            "The cell's DoF map does not match its ansatz size")
+                        CIE_CHECK(
+                            rCell.orders().size() == rAnsatz.size(),
+                            "The cell's order labels do not match its ansatz size")
 
-                        // Collect the cell's DoFs.
                         std::copy(
                             rDoFs.begin(),
                             rDoFs.end(),
                             rDoFIndexBuffer.begin());
+
+                        std::span<const std::uint8_t> cellOrders;
+                        if (componentOrders) {
+                            cellOrders = rCell.orders();
+                        } else {
+                            zeroOrders.assign(rAnsatz.size(), std::uint8_t(0));
+                            cellOrders = zeroOrders;
+                        }
 
                         // Perform the interpolation.
                         std::fill(
@@ -169,7 +188,7 @@ void AnsatzSpacePostprocessor<TA,PhysicalDimension>::interpolate(
                                 fieldSpan,
                                 fieldComponentCount,
                                 rDoFIndexBuffer,
-                                dofOrders,
+                                cellOrders,
                                 outputOrders,
                                 rAnsatzValueBuffer,
                                 rAnsatzBuffer,

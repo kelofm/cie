@@ -136,13 +136,15 @@ HpSpace<Dim, TIndex>::HpSpace(Ref<const Tree> rTree,
                               std::span<Mask> masks,
                               std::span<LocationMatrix> locations,
                               std::span<std::uint8_t> maskStorage,
-                              std::span<Size> locationStorage)
+                              std::span<Size> locationStorage,
+                              std::span<std::uint8_t> dofOrderStorage)
     : _pTree(&rTree)
     , _degrees(degrees)
     , _masks(masks)
     , _locations(locations)
     , _maskStorage(maskStorage)
-    , _locationStorage(locationStorage) {
+    , _locationStorage(locationStorage)
+    , _dofOrderStorage(dofOrderStorage) {
     this->rebuild();
 }
 
@@ -213,6 +215,11 @@ HpSpace<Dim, TIndex>::locations(CellIndex cell) const {
 template <unsigned Dim, concepts::Integer TIndex>
 Size HpSpace<Dim, TIndex>::dofCount() const noexcept {
     return _dofCount;
+}
+
+template <unsigned Dim, concepts::Integer TIndex>
+std::span<const std::uint8_t> HpSpace<Dim, TIndex>::dofOrders() const noexcept {
+    return _dofOrderStorage.first(_dofCount);
 }
 
 template <unsigned Dim, concepts::Integer TIndex>
@@ -318,6 +325,11 @@ void HpSpace<Dim, TIndex>::rebuild() {
         std::format("location storage needs at least {} entries, but got {}",
                     cellCount * capacity,
                     _locationStorage.size()))
+    CIE_CHECK(
+        _dofOrderStorage.size() >= cellCount * capacity,
+        std::format("DoF order storage needs at least {} entries, but got {}",
+                    cellCount * capacity,
+                    _dofOrderStorage.size()))
 
     // Bind each mask/location matrix to its slice of the external arrays.
     for (Size iCell = 0; iCell < cellCount; ++iCell) {
@@ -614,8 +626,17 @@ void HpSpace<Dim, TIndex>::buildLocationMatrices() {
             } // if inactive
 
             const Size root = find(rLocations.data[iEntry]);
-            if (rootToDof[root] == invalidIndex)
+            if (rootToDof[root] == invalidIndex) {
                 rootToDof[root] = _dofCount++;
+                const auto index = impl::tensorDecode<Dim>(
+                    rMask.extents,
+                    iEntry);
+                const Size order = std::max<Size>(
+                    *std::max_element(index.begin(), index.end()),
+                    1ul);
+                _dofOrderStorage[rootToDof[root]] =
+                    static_cast<std::uint8_t>(order);
+            } // if new dof
             rLocations.data[iEntry] = rootToDof[root];
         } // for iEntry
     } // for cell

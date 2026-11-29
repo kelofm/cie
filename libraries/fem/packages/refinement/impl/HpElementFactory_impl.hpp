@@ -26,12 +26,16 @@ HpElement<Dim, TReferenceAnsatz, TSpatialTransform, TIndex>::HpElement(
         SpatialTransform spatialTransform,
     typename HpElement<Dim, TReferenceAnsatz, TSpatialTransform, TIndex>::
         ActiveMask activeMask,
+    std::vector<Size> dofs,
+    std::vector<std::uint8_t> orders,
     typename HpElement<Dim, TReferenceAnsatz, TSpatialTransform, TIndex>::
         CellIndex cell)
     : _ansatz(std::move(ansatz))
     , _derivative(_ansatz.makeDerivative())
     , _spatialTransform(std::move(spatialTransform))
     , _activeMask(std::move(activeMask))
+    , _dofs(std::move(dofs))
+    , _orders(std::move(orders))
     , _cell(cell) {}
 
 template <unsigned Dim,
@@ -161,6 +165,48 @@ HpElementFactory<Dim, TReferenceAnsatz, TSpatialTransform, TIndex>::makeElement(
         } // for iFlat
     } // for iBlock
 
+    // Build the dense local-to-global map and per-entry order labels.
+    Size entryCount = 1ul;
+    for (unsigned axis = 0u; axis < Dim; ++axis)
+        entryCount *= shape[axis];
+    std::vector<Size> dofs(entryCount, Space::invalidIndex);
+    std::vector<std::uint8_t> orders(entryCount, std::uint8_t(0xFFu));
+
+    const auto findBlock = [&] (Size coordinate) -> Size {
+        for (Size iBlock = 0ul; iBlock < blockOffsets.size(); ++iBlock)
+            if (coordinate < blockOffsets[iBlock] + blockCounts[iBlock])
+                return iBlock;
+        return Space::invalidIndex;
+    };
+
+    for (Size iFlat = 0ul; iFlat < dofs.size(); ++iFlat) {
+        const auto globalIndex = Space::decodeIndex(shape, iFlat);
+
+        Size iBlock = findBlock(globalIndex.front());
+        if (iBlock == Space::invalidIndex)
+            continue;
+
+        bool sameBlock = true;
+        for (unsigned axis = 1u; axis < Dim; ++axis)
+            sameBlock = sameBlock && findBlock(globalIndex[axis]) == iBlock;
+        if (!sameBlock)
+            continue;
+
+        typename Space::Extents localIndex;
+        for (unsigned axis = 0u; axis < Dim; ++axis)
+            localIndex[axis] = globalIndex[axis] - blockOffsets[iBlock];
+
+        const auto cell = chain[iBlock];
+        const auto& rMask = _pSpace->mask(cell);
+        if (!rMask.get(localIndex))
+            continue;
+
+        dofs[iFlat] = _pSpace->locations(cell).get(localIndex);
+        orders[iFlat] = static_cast<std::uint8_t>(std::max<Size>(
+            *std::max_element(localIndex.begin(), localIndex.end()),
+            1ul));
+    } // for iFlat
+
     // Build the spatial transform from the base cell's physical corners.
     const auto baseCell = rTree.getBaseCell(leaf);
     CIE_OUT_OF_RANGE_CHECK(baseCell < _baseCorners.size())
@@ -183,6 +229,8 @@ HpElementFactory<Dim, TReferenceAnsatz, TSpatialTransform, TIndex>::makeElement(
     return Element(std::move(ansatz),
                    std::move(spatialTransform),
                    std::move(activeMask),
+                   std::move(dofs),
+                   std::move(orders),
                    leaf);
 
     CIE_END_EXCEPTION_TRACING

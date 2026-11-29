@@ -164,7 +164,8 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
 
     {
         auto logBlock = utils::LoggerSingleton::get().newBlock("assign degrees of freedom");
-        assembler.addTree(mesh.data().space());
+        for (Ref<const Cell> rCell : mesh.data().cells())
+            assembler.addCell(rCell.id(), rCell.dofs());
         std::cout << "assigned " << assembler.dofCount() << " DoFs\n";
     } // assign degrees of freedom
 
@@ -240,7 +241,7 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
     std::span<const Scalar> load(constraintGaps);
 
     // Solve the linear system.
-    DynamicArray<Scalar> solution(rhs.size());
+    DynamicArray<Scalar> solution(rhs.size(), 0.0);
 
     {
         auto logBlock = utils::LoggerSingleton::get().newBlock("solve linear system");

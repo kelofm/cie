@@ -90,12 +90,12 @@
                 "safeguard": true
             },
             "linear-solver": {
-                "type": "cg-sycl",
+                "type": "cg",
                 "max-iterations": 5000.0,
                 "absolute-residual": 0.1,
                 "relative-residual": 1e-06,
                 "preconditioner": {
-                    "type": "ic0-sycl"
+                    "type": "ic0"
                 }
             },
             "verbosity": 3

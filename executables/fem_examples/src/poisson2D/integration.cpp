@@ -130,15 +130,29 @@ void integrateStiffness(
                             rCell.makeJacobianInverse()),
                         domainData);};
 
-            const std::size_t resultSize = rMesh.data().ansatz(0).size();
-            const auto integralSink = [&lhs, &rAssembler, &rThreads, resultSize] (std::span<const VertexID> cellIDs, std::span<const Scalar> results) {
+            const auto integralSink = [&lhs, &rAssembler, &rThreads, &rMesh] (std::span<const VertexID> cellIDs, std::span<const Scalar> results) {
+                std::vector<std::size_t> resultOffsets(cellIDs.size() + 1ul, 0ul);
+                std::vector<std::size_t> localSizes(cellIDs.size());
+
+                for (std::size_t iCell=0ul; iCell<cellIDs.size(); ++iCell) {
+                    const auto& rCell = rMesh.data().cell(cellIDs[iCell]);
+                    localSizes[iCell] = rMesh.data().ansatz(rCell.ansatzID()).size();
+                    resultOffsets[iCell + 1] = resultOffsets[iCell]
+                        + localSizes[iCell] * localSizes[iCell];
+                } // for iCell
+
+                CIE_CHECK(
+                    resultOffsets.back() == results.size(),
+                    "Integrand output does not match the batch's local systems")
+
                 mp::ParallelFor<std::size_t>(rThreads).execute(
                     cellIDs.size(),
-                    [&lhs, &rAssembler, cellIDs, results, resultSize] (std::size_t iCell) {
+                    [&lhs, &rAssembler, cellIDs, results, &resultOffsets, &localSizes] (std::size_t iCell) {
+                        const std::size_t localSize = localSizes[iCell];
                         rAssembler.addContribution<tags::SMP,int>(
                             std::span<const Scalar>(
-                                results.data() + iCell * resultSize * resultSize,
-                                resultSize * resultSize),
+                                results.data() + resultOffsets[iCell],
+                                localSize * localSize),
                             cellIDs[iCell],
                             lhs.rowExtents(),
                             lhs.columnIndices(),

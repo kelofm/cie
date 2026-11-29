@@ -61,6 +61,7 @@ class TestSpace {
         _locations.resize(cellCount);
         _maskStorage.assign(cellCount * capacity, std::uint8_t(0));
         _locationStorage.assign(cellCount * capacity, Space::invalidIndex);
+        _dofOrderStorage.assign(cellCount * capacity, std::uint8_t(0));
 
         _space.reset();
         _space.emplace(_tree,
@@ -68,7 +69,8 @@ class TestSpace {
                        _masks,
                        _locations,
                        _maskStorage,
-                       _locationStorage);
+                       _locationStorage,
+                       _dofOrderStorage);
     }
 
     private:
@@ -83,6 +85,8 @@ class TestSpace {
     std::vector<std::uint8_t> _maskStorage;
 
     std::vector<Size> _locationStorage;
+
+    std::vector<std::uint8_t> _dofOrderStorage;
 
     std::optional<Space> _space;
 }; // class TestSpace

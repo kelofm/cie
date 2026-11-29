@@ -45,6 +45,8 @@ class HpElement {
     HpElement(Ansatz ansatz,
               SpatialTransform spatialTransform,
               ActiveMask activeMask,
+              std::vector<Size> dofs,
+              std::vector<std::uint8_t> orders,
               CellIndex cell);
 
     CIE_DEFINE_CLASS_DEFAULT_MOVES(HpElement)
@@ -65,6 +67,16 @@ class HpElement {
         return _activeMask;
     }
 
+    /// @brief Dense local-to-global DoF map; invalidIndex for inactive modes.
+    [[nodiscard]] std::span<const Size> dofs() const noexcept {
+        return _dofs;
+    }
+
+    /// @brief Per-entry order labels aligned with @ref dofs and the ansatz.
+    [[nodiscard]] std::span<const std::uint8_t> orders() const noexcept {
+        return _orders;
+    }
+
     /// @brief Non-owning active mask for sliced expression evaluation.
     [[nodiscard]] BasisMask activeContext() const noexcept {
         return _activeMask.view();
@@ -80,6 +92,10 @@ class HpElement {
     SpatialTransform _spatialTransform;
 
     ActiveMask _activeMask;
+
+    std::vector<Size> _dofs;
+
+    std::vector<std::uint8_t> _orders;
 
     CellIndex _cell;
 }; // class HpElement

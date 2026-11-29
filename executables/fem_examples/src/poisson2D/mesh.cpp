@@ -206,12 +206,7 @@ void generateMesh(
 
         Tree tree;
 
-        std::vector<Cell> cells;
-        cells.reserve(std::accumulate(
-            meshResolution.begin(),
-            meshResolution.end(),
-            1ul,
-            std::multiplies<std::size_t>()));
+        std::vector<MeshData::Corners> baseCorners;
 
         const Size gridCellCount = std::accumulate(
             meshResolution.begin(),
@@ -289,12 +284,13 @@ void generateMesh(
                 const typename Tree::Index iBase = tree.addBaseCell();
                 baseOfGridCell[gridIndex(iCellRow, iCellColumn)] = iBase;
 
-                cells.emplace_back(
-                    VertexID(tree.rootCell(iBase)),
-                    0ul,
-                    1.0,
-                    OrientedAxes<Dimension>(),
-                    std::move(transform));
+                MeshData::Corners corners;
+                for (unsigned iDimension = 0u; iDimension < Dimension;
+                     ++iDimension) {
+                    corners[0][iDimension] = transformed[0][iDimension];
+                    corners[1][iDimension] = transformed[1][iDimension];
+                } // for iDimension
+                baseCorners.push_back(corners);
             } // for iCellColumn
         } // for iCellRow
 
@@ -328,11 +324,11 @@ void generateMesh(
             } // for iCellColumn
         } // for iCellRow
 
+        rMesh.data().setBaseCorners(std::move(baseCorners));
         rMesh.data().buildSpace(
             std::move(tree),
             static_cast<unsigned>(polynomialOrder));
 
-        rMesh.data().setCells(std::move(cells));
         std::cout << "generated " << rMesh.data().cells().size() << " cells\n";
 }
 

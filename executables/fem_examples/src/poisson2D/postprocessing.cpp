@@ -32,29 +32,6 @@ void sumComponents(
 namespace {
 
 
-/// @brief Map the ansatz orders of the cells' local DoFs to the global DoFs.
-std::vector<std::uint8_t> makeDoFOrders(
-    Ref<const Mesh> rMesh,
-    Ref<const Assembler> rAssembler,
-    std::span<const std::uint8_t> ansatzOrders) {
-        std::vector<std::uint8_t> dofOrders(rAssembler.dofCount(), std::uint8_t(0));
-        for (Ref<const Cell> rCell : rMesh.data().cells()) {
-            const auto doFs = rAssembler[rCell.id()];
-            CIE_CHECK(
-                doFs.size() == ansatzOrders.size(),
-                "inconsistent number of ansatz functions per cell")
-            for (std::size_t iAnsatz=0ul; iAnsatz<ansatzOrders.size(); ++iAnsatz) {
-                Ref<std::uint8_t> rOrder = dofOrders[doFs[iAnsatz]];
-                CIE_CHECK(
-                    rOrder == 0 || rOrder == ansatzOrders[iAnsatz],
-                    "inconsistent ansatz order for a shared degree of freedom")
-                rOrder = ansatzOrders[iAnsatz];
-            } // for iAnsatz
-        } // for rCell
-        return dofOrders;
-}
-
-
 /// @brief Split a field into one component per requested ansatz order.
 /// @details Components are interleaved per DoF (`orderCount * iDoF + iOrder`),
 ///          which is the layout expected by the cell-based field writer.
@@ -94,22 +71,14 @@ void scatter(
     Ref<mp::ThreadPoolBase> rThreads) {
         CIE_BEGIN_EXCEPTION_TRACING
             // Select polynomial components to collect.
-            std::vector<std::uint8_t> ansatzOrders(intPow(polynomialOrder + 1, Dimension));
             std::vector<std::uint8_t> requestedOrders;
             if (writeComponents) {
-                makeAnsatzMask<Dimension,std::uint8_t>(
-                    polynomialOrder + 1,
-                    ansatzOrders);
                 requestedOrders.resize(polynomialOrder);
                 std::iota(
                     requestedOrders.begin(),
                     requestedOrders.end(),
                     std::uint8_t(1));
             } else {
-                std::fill(
-                    ansatzOrders.begin(),
-                    ansatzOrders.end(),
-                    std::uint8_t(0));
                 requestedOrders.push_back(0);
             }
 
@@ -140,7 +109,7 @@ void scatter(
                 rBVH,
                 input,
                 1,
-                ansatzOrders,
+                writeComponents,
                 requestedOrders,
                 output,
                 rThreads);
@@ -211,11 +180,8 @@ void postprocess(
                 residualAdaptor.noalias() -= lhsAdaptor * solutionAdaptor;
             }
 
-            // Label ansatz functions by their polynomial orders.
-            std::vector<std::uint8_t> ansatzOrders(intPow(polynomialOrder + 1, Dimension));
-            makeAnsatzMask<Dimension,std::uint8_t>(
-                polynomialOrder + 1,
-                ansatzOrders);
+            // Global hierarchical DoF orders for component output.
+            const auto dofOrders = rMesh.data().dofOrders();
 
             // Define which polynomial components of the solution we request.
             // In this case, all of them.
@@ -246,10 +212,6 @@ void postprocess(
 
                     // Per-order components, mirroring the scatter output.
                     if (discretizationConfig["write-components"].as<bool>()) {
-                        const auto dofOrders = makeDoFOrders(
-                            rMesh,
-                            rAssembler,
-                            ansatzOrders);
                         std::vector<std::vector<Scalar>> componentStorage;
                         componentStorage.reserve(fieldCoefficients.size());
                         for (const auto& rField : fieldCoefficients)
@@ -293,20 +255,30 @@ void postprocess(
                         {{"id", {1}, buffer}});
                 }
 
-                // Write DoF IDs.
+                // Write DoF IDs. Variable per-element ansatz sizes are padded
+                // to the maximum width using the invalid sentinel.
                 if (discretizationConfig["dof-id"].as<bool>()) {
+                    std::size_t maxAnsatzSize = 0ul;
+                    for (Ref<const Cell> rCell : rMesh.data().cells())
+                        maxAnsatzSize = std::max<std::size_t>(
+                            maxAnsatzSize,
+                            rMesh.data().ansatz(rCell.ansatzID()).size());
+
                     std::vector<std::size_t> buffer;
-                    buffer.reserve(rMesh.data().cells().size() * rMesh.data().ansatz(0).size());
+                    buffer.reserve(rMesh.data().cells().size() * maxAnsatzSize);
                     for (Ref<const Cell> rCell : rMesh.data().cells()) {
-                        const auto& rDoFIDs = rAssembler[rCell.id()];
-                        std::copy(
+                        const auto rDoFIDs = rCell.dofs();
+                        buffer.insert(
+                            buffer.end(),
                             rDoFIDs.begin(),
-                            rDoFIDs.end(),
-                            std::back_inserter(buffer));
-                    }
+                            rDoFIDs.end());
+                        buffer.resize(
+                            buffer.size() + (maxAnsatzSize - rDoFIDs.size()),
+                            std::numeric_limits<std::size_t>::max());
+                    } // for rCell
                     io.writeCellVariables<std::size_t>(
                         "cells",
-                        {{"DoFs", {rMesh.data().ansatz(0).size()}, buffer}});
+                        {{"DoFs", {maxAnsatzSize}, buffer}});
                 }
 
                 // Write triangulated domains.

@@ -13,6 +13,7 @@
 // --- STL Includes ---
 #include <queue>
 #include <algorithm> // lower_bound, sort, unique
+#include <limits>
 #include <span>
 
 
@@ -184,18 +185,23 @@ void Assembler::addContribution(
     std::span<TGlobalScalar> entries) const {
         static_assert(TParallelism::id() == tags::Serial::id() || TParallelism::id() == tags::SMP::id());
         const auto& rDofMap = this->operator[](cellID);
+        const std::size_t invalidDof = std::numeric_limits<std::size_t>::max();
         const unsigned localSystemSize = rDofMap.size();
         for (unsigned iLocalRow=0u; iLocalRow<localSystemSize; ++iLocalRow) {
+            const std::size_t iRow = rDofMap[iLocalRow];
+            if (iRow == invalidDof) continue;
             for (unsigned iLocalColumn=0u; iLocalColumn<localSystemSize; ++iLocalColumn) {
-                const auto iRowBegin = rowExtents[rDofMap[iLocalRow]];
-                const auto iRowEnd = rowExtents[rDofMap[iLocalRow] + 1];
+                const std::size_t iColumn = rDofMap[iLocalColumn];
+                if (iColumn == invalidDof) continue;
+                const auto iRowBegin = rowExtents[iRow];
+                const auto iRowEnd = rowExtents[iRow + 1];
                 const auto itColumnIndex = std::lower_bound(
                     columnIndices.begin() + iRowBegin,
                     columnIndices.begin() + iRowEnd,
-                    rDofMap[iLocalColumn]);
+                    iColumn);
                 CIE_OUT_OF_RANGE_CHECK(
                     itColumnIndex != columnIndices.begin() + iRowEnd
-                    && *itColumnIndex == static_cast<TIndex>(rDofMap[iLocalColumn]));
+                    && *itColumnIndex == static_cast<TIndex>(iColumn));
                 const auto iEntry = std::distance(columnIndices.begin(), itColumnIndex);
 
                 if constexpr (TParallelism::id() == tags::SMP::id()) {
@@ -222,8 +228,10 @@ void Assembler::addContribution(
     std::span<TGlobalScalar> entries) const
 {
     const auto& rDofMap = this->operator[](cellID);
+    const std::size_t invalidDof = std::numeric_limits<std::size_t>::max();
     for (unsigned iComponent=0u; iComponent<contribution.size(); ++iComponent) {
-        const auto iRow = rDofMap[iComponent];
+        const std::size_t iRow = rDofMap[iComponent];
+        if (iRow == invalidDof) continue;
 
         if constexpr (TParallelism::id() == tags::SMP::id()) {
             std::atomic_ref<TGlobalScalar>(entries[iRow]) += contribution[iComponent];

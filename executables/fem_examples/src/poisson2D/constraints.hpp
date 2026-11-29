@@ -38,6 +38,10 @@ public:
         return *_pCell;
     }
 
+    [[nodiscard]] maths::BasisMask<Dimension> activeContext() const noexcept {
+        return _pCell->activeContext();
+    }
+
     [[nodiscard]] constexpr std::span<const Scalar,2> state() const noexcept {
         return std::span<const Scalar,2>(_state.data(), 2);
     }

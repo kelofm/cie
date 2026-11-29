@@ -28,6 +28,9 @@
 #include "packages/logging/inc/LoggerSingleton.hpp"
 #include "packages/logging/inc/LogBlock.hpp"
 
+// --- STL Includes ---
+#include <algorithm>
+
 
 namespace cie::fem {
 
@@ -36,7 +39,7 @@ void solveMultigrid(
     linalg::CSRView<Scalar,int> lhs,
     std::span<Scalar> solution,
     std::span<const Scalar> rhs,
-    Ref<const Assembler> rAssembler,
+    std::span<const std::uint8_t> dofOrders,
     Ref<mp::ThreadPoolBase> rThreads,
     Ref<const cie::io::JSONObject> rConfiguration) {
         using LinalgSpace = linalg::DefaultSpace<Scalar>;
@@ -47,11 +50,13 @@ void solveMultigrid(
         using MaskSpace = linalg::DefaultSpace<MaskScalar>;
         auto pMaskSpace = std::make_shared<MaskSpace>();
 
-        std::vector<MaskScalar> ansatzMask(rAssembler.dofCount());
-        makeAnsatzMask<Dimension,MaskScalar>(
-            rAssembler,
-            polynomialOrder + 1,
-            ansatzMask);
+        std::vector<MaskScalar> ansatzMask(dofOrders.size());
+        std::transform(dofOrders.begin(), dofOrders.end(), ansatzMask.begin(),
+                       [] (std::uint8_t order) -> MaskScalar {
+                           return static_cast<MaskScalar>(order);});
+        const std::uint8_t maxOrder = dofOrders.empty()
+            ? 0u
+            : *std::max_element(dofOrders.begin(), dofOrders.end());
 
         auto pLhs = std::make_shared<linalg::CSROperator<int,Scalar>>(lhs, rThreads);
         auto residual = pSpace->makeVector(pSpace->size(rhs));
@@ -100,7 +105,7 @@ void solveMultigrid(
         }
 
         // The rest of the grids are jacobi smoothers.
-        for (std::size_t iOrder=2ul; iOrder<polynomialOrder+1; ++iOrder) {
+        for (std::size_t iOrder=2ul; iOrder<static_cast<std::size_t>(maxOrder)+1ul; ++iOrder) {
             const Scalar threshold = iOrder + 1;
             auto pGridLhs = std::make_shared<linalg::MaskedCSROperator<int,Scalar,Scalar,MaskScalar>>(
                 lhs,
@@ -229,7 +234,7 @@ void solveSYCLMultigrid(
     linalg::CSRView<Scalar,int> lhs,
     std::span<Scalar> solution,
     std::span<const Scalar> rhs,
-    Ref<const Assembler> rAssembler,
+    std::span<const std::uint8_t> dofOrders,
     Ref<const cie::io::JSONObject> rConfiguration) {
         using LinalgSpace = linalg::SYCLSpace<Scalar>;
         using Operator = linalg::LinearOperator<LinalgSpace>;
@@ -241,11 +246,13 @@ void solveSYCLMultigrid(
         using MaskSpace = linalg::SYCLSpace<MaskScalar>;
         auto pMaskSpace = std::make_shared<MaskSpace>(pQueue);
 
-        std::vector<MaskScalar> mask(rAssembler.dofCount());
-        makeAnsatzMask<Dimension,MaskScalar>(
-            rAssembler,
-            polynomialOrder + 1,
-            mask);
+        std::vector<MaskScalar> mask(dofOrders.size());
+        std::transform(dofOrders.begin(), dofOrders.end(), mask.begin(),
+                       [] (std::uint8_t order) -> MaskScalar {
+                           return static_cast<MaskScalar>(order);});
+        const std::uint8_t maxOrder = dofOrders.empty()
+            ? 0u
+            : *std::max_element(dofOrders.begin(), dofOrders.end());
 
         // Copy the LHS matrix to the device.
         auto pIndexSpace = std::make_shared<linalg::SYCLSpace<int>>(pQueue);
@@ -320,7 +327,7 @@ void solveSYCLMultigrid(
         }
 
         // The rest of the grids are jacobi smoothers.
-        for (std::size_t iOrder=2ul; iOrder<polynomialOrder+1; ++iOrder) {
+        for (std::size_t iOrder=2ul; iOrder<static_cast<std::size_t>(maxOrder)+1ul; ++iOrder) {
             const MaskScalar threshold = iOrder + 1;
             auto pGridLhs = std::make_shared<linalg::SYCLMaskedCSROperator<int,Scalar,MaskScalar>>(
                 deviceLHS,

@@ -8,11 +8,14 @@
 // --- Utility Includes ---
 #include "packages/macros/inc/checks.hpp"
 
+// --- STL Includes ---
+#include <format>
+#include <limits>
+
 namespace cie::fem {
 
 MeshData::MeshData()
-    : MeshBase<Ansatz>()
-    , _quadraturePointSet() {}
+    : _quadraturePointSet() {}
 
 MeshData::MeshData(
     RightRef<Ansatz> rAnsatzSpace,
@@ -20,11 +23,12 @@ MeshData::MeshData(
         rDomainTriangles,
     std::span<const std::pair<DomainData, Scalar>> domainMap,
     Ref<const cie::io::JSONObject> rConfiguration)
-    : MeshBase<Ansatz>(std::span<const Ansatz>(&rAnsatzSpace, 1))
-    , _quadraturePointSet()
+    : _quadraturePointSet()
     , _domainTriangles(std::move(rDomainTriangles))
     , _domainMap(domainMap.begin(), domainMap.end())
     , _cells()
+    , _elements()
+    , _referenceAnsatz(std::move(rAnsatzSpace))
     , _treeDepthRange() {
     // Cache quadrature points.
     // Generate 1D quadrature points.
@@ -176,25 +180,119 @@ MeshData::domainMap() const noexcept {
     return _domainMap;
 }
 
-void MeshData::setCells(RightRef<std::vector<Cell>> rCells) noexcept {
-    _cells = std::move(rCells);
+void MeshData::setBaseCorners(std::vector<Corners> baseCorners) {
+    _baseCorners = std::move(baseCorners);
 }
 
 void MeshData::buildSpace(Tree tree, unsigned degree) {
     _tree = std::make_unique<Tree>(std::move(tree));
+    _degree = degree;
+    this->rebuildDiscretization();
+}
+
+void MeshData::rebuildDiscretization() {
+    CIE_CHECK(_tree != nullptr, "The mesh has no refinement tree")
 
     const Size cellCount = _tree->cellCount();
-    _degrees.assign(cellCount, degree);
+    _degrees.assign(cellCount, _degree);
 
     const Size capacity = Space::requiredStorageSize(_degrees);
     _masks.resize(cellCount);
     _locations.resize(cellCount);
-    _maskStorage.resize(cellCount * capacity);
+    _maskStorage.assign(cellCount * capacity, std::uint8_t(0));
     _locationStorage.assign(cellCount * capacity, Space::invalidIndex);
+    _dofOrderStorage.assign(cellCount * capacity, std::uint8_t(0));
 
     _space.reset();
-    _space.emplace(
-        *_tree, _degrees, _masks, _locations, _maskStorage, _locationStorage);
+    _space.emplace(*_tree,
+                   _degrees,
+                   _masks,
+                   _locations,
+                   _maskStorage,
+                   _locationStorage,
+                   _dofOrderStorage);
+
+    this->buildElementsAndCells();
+}
+
+void MeshData::buildElementsAndCells() {
+    CIE_CHECK(_space.has_value(), "The DoF assignment has not been built yet")
+
+    Factory factory(_space.value(), _referenceAnsatz, _baseCorners);
+    _elements = factory.makeElements();
+
+    _cells.clear();
+    _cells.reserve(_elements.size());
+
+    _cellOrdinal.assign(_tree->cellCount(), std::numeric_limits<Size>::max());
+
+    for (Size iElement = 0ul; iElement < _elements.size(); ++iElement) {
+        const auto& rElement = _elements[iElement];
+        _cells.emplace_back(
+            VertexID(rElement.cell()),
+            AnsatzID(iElement),
+            Scalar(1),
+            OrientedAxes<Dimension>(),
+            SpatialTransform(rElement.spatialTransform()),
+            rElement.activeContext(),
+            rElement.dofs(),
+            rElement.orders());
+        _cellOrdinal[rElement.cell()] = iElement;
+    } // for iElement
+}
+
+void MeshData::refineLeaves(Ref<const std::function<bool(Size)>> rPredicate,
+                            unsigned maxLevel) {
+    CIE_CHECK(_tree != nullptr, "The mesh has no refinement tree")
+
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        std::vector<Size> toSplit;
+        _tree->forEachLeaf([&] (Size cell) {
+            if (_tree->getLevel(cell) < maxLevel && rPredicate(cell))
+                toSplit.push_back(cell);
+        });
+
+        for (const Size cell : toSplit) {
+            _tree->split(cell);
+            changed = true;
+        }
+    } // while changed
+
+    this->rebuildDiscretization();
+}
+
+void MeshData::derefineLeaves(
+    Ref<const std::function<bool(Size)>> rPredicate) {
+    CIE_CHECK(_tree != nullptr, "The mesh has no refinement tree")
+
+    std::vector<Size> toDerefine;
+    _tree->forEachCell([&] (Size cell) {
+        if (!_tree->isLeaf(cell) && rPredicate(cell))
+            toDerefine.push_back(cell);
+    });
+
+    for (const Size cell : toDerefine) {
+        if (!_tree->isValid(cell) || _tree->isLeaf(cell))
+            continue;
+        _tree->derefine(cell);
+    }
+
+    if (!toDerefine.empty()) {
+        _tree->renumber();
+        this->rebuildDiscretization();
+    }
+}
+
+MeshData::Tree& MeshData::tree() {
+    CIE_CHECK(_tree != nullptr, "The mesh has no refinement tree")
+    return *_tree;
+}
+
+const MeshData::Tree& MeshData::tree() const {
+    CIE_CHECK(_tree != nullptr, "The mesh has no refinement tree")
+    return *_tree;
 }
 
 const MeshData::Space& MeshData::space() const {
@@ -207,6 +305,42 @@ MeshData::Space& MeshData::space() {
     CIE_CHECK(_space.has_value(),
               "The mesh DoF assignment has not been built yet")
     return _space.value();
+}
+
+std::span<const std::uint8_t> MeshData::dofOrders() const {
+    return this->space().dofOrders();
+}
+
+std::size_t MeshData::ansatzCount() const noexcept {
+    return _elements.size();
+}
+
+Ref<const Ansatz> MeshData::ansatz(std::size_t iAnsatz) const {
+    CIE_OUT_OF_RANGE_CHECK(iAnsatz < _elements.size())
+    return _elements[iAnsatz].ansatz();
+}
+
+Ref<const typename Ansatz::Derivative>
+MeshData::ansatzDerivative(std::size_t iAnsatz) const {
+    CIE_OUT_OF_RANGE_CHECK(iAnsatz < _elements.size())
+    return _elements[iAnsatz].derivative();
+}
+
+Ref<const MeshData::Element> MeshData::element(std::size_t iElement) const {
+    CIE_OUT_OF_RANGE_CHECK(iElement < _elements.size())
+    return _elements[iElement];
+}
+
+Ref<const Cell> MeshData::cell(Size treeCell) const {
+    CIE_OUT_OF_RANGE_CHECK(treeCell < _cellOrdinal.size())
+    const Size iCell = _cellOrdinal[treeCell];
+    CIE_CHECK(iCell != std::numeric_limits<Size>::max(),
+              std::format("tree cell {} is not an element", treeCell))
+    return _cells[iCell];
+}
+
+Ref<const Cell> MeshData::cell(VertexID treeCell) const {
+    return this->cell(static_cast<Size>(VertexID::Value(treeCell)));
 }
 
 } // namespace cie::fem

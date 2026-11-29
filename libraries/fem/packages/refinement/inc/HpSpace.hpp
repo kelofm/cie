@@ -115,7 +115,8 @@ class HpSpace {
             std::span<Mask> masks,
             std::span<LocationMatrix> locations,
             std::span<std::uint8_t> maskStorage,
-            std::span<Size> locationStorage);
+            std::span<Size> locationStorage,
+            std::span<std::uint8_t> dofOrderStorage);
 
     CIE_DEFINE_CLASS_DEFAULT_MOVES(HpSpace)
 
@@ -150,6 +151,9 @@ class HpSpace {
 
     /// @brief Number of global DoFs.
     [[nodiscard]] Size dofCount() const noexcept;
+
+    /// @brief Hierarchical order label of every global DoF.
+    [[nodiscard]] std::span<const std::uint8_t> dofOrders() const noexcept;
 
     /// @brief Whether the given tensor-product mode is active in @p cell.
     [[nodiscard]] bool isActive(CellIndex cell,
@@ -194,6 +198,8 @@ class HpSpace {
     std::span<std::uint8_t> _maskStorage;
 
     std::span<Size> _locationStorage;
+
+    std::span<std::uint8_t> _dofOrderStorage;
 
     Size _dofCount = 0;
 }; // class HpSpace
