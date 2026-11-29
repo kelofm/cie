@@ -246,7 +246,8 @@ CIE_TEST_CASE("HpElementFactory", "[refinement]") {
         const auto context = element.activeContext();
         std::vector<double> values(context.count());
         std::vector<double> buffer(element.ansatz().bufferSize());
-        element.ansatz().evaluate(point, values, buffer, context);
+        element.ansatz().evaluate(
+            point, values, buffer, Ansatz::InContext{context});
 
         std::vector<Size> flatIndices(context.count());
         CIE_TEST_REQUIRE(
@@ -258,7 +259,7 @@ CIE_TEST_CASE("HpElementFactory", "[refinement]") {
         std::vector<double> derivatives(element.derivative().size());
         std::vector<double> derivativeBuffer(element.derivative().bufferSize());
         element.derivative().evaluate(
-            point, derivatives, derivativeBuffer, context);
+            point, derivatives, derivativeBuffer, Ansatz::Derivative::InContext{context});
         for (Size iEntry = 0ul; iEntry < flatIndices.size(); ++iEntry)
             for (unsigned axis = 0u; axis < Dim; ++axis)
                 CIE_TEST_CHECK(
@@ -296,7 +297,8 @@ CIE_TEST_CASE("HpElementFactory", "[refinement]") {
         const auto context = element.activeContext();
         std::vector<double> values(context.count());
         std::vector<double> buffer(element.ansatz().bufferSize());
-        element.ansatz().evaluate(point, values, buffer, context);
+        element.ansatz().evaluate(
+            point, values, buffer, Ansatz::InContext{context});
 
         std::vector<Size> flatIndices(context.count());
         CIE_TEST_REQUIRE(
@@ -309,7 +311,7 @@ CIE_TEST_CASE("HpElementFactory", "[refinement]") {
         std::vector<double> derivatives(element.derivative().size());
         std::vector<double> derivativeBuffer(element.derivative().bufferSize());
         element.derivative().evaluate(
-            point, derivatives, derivativeBuffer, context);
+            point, derivatives, derivativeBuffer, Ansatz::Derivative::InContext{context});
         for (Size iEntry = 0ul; iEntry < flatIndices.size(); ++iEntry)
             for (unsigned axis = 0u; axis < Dim; ++axis)
                 CIE_TEST_CHECK(

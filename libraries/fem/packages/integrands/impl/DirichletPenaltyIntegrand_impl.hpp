@@ -56,7 +56,8 @@ void DirichletPenaltyIntegrand<TDirichlet, TAnsatz, TEmbedding, TCell>::
     maths::BasisMaskStorage<ParametricDimension> fullMask(
         this->contextBounds());
     fullMask.setAll();
-    return this->evaluate(in, out, buffer, fullMask.view());
+    const InContext inContext{fullMask.view()};
+    return this->evaluate(in, out, buffer, inContext);
 }
 
 template <maths::Expression TDirichlet,
@@ -67,11 +68,11 @@ void DirichletPenaltyIntegrand<TDirichlet, TAnsatz, TEmbedding, TCell>::
     evaluate(ConstSpan in,
              Span out,
              BufferSpan buffer,
-             Ref<const Context> rContext) const {
-    assert(this->bufferSize(rContext) <= buffer.size());
+             Ref<const InContext> rInContext) const {
+    assert(this->bufferSize(rInContext) <= buffer.size());
 
     // Fetch object output sizes.
-    const unsigned ansatzCount = _ansatzSpace.size(rContext);
+    const unsigned ansatzCount = _ansatzSpace.size(rInContext);
     const unsigned stateVariableCount = _dirichletFunctor.size();
 
     using EigenDenseMatrix =
@@ -104,7 +105,7 @@ void DirichletPenaltyIntegrand<TDirichlet, TAnsatz, TEmbedding, TCell>::
         boundaryTransformedBuffer, cellTransformedBuffer, nestedBuffer);
 
     _ansatzSpace.evaluate(
-        cellTransformedBuffer, ansatzBuffer, nestedBuffer, rContext);
+        cellTransformedBuffer, ansatzBuffer, nestedBuffer, rInContext);
     EigenAdaptor ansatzAdaptor(ansatzBuffer.data(), ansatzBuffer.size(), 1);
     EigenAdaptor lhsAdaptor(out.data(), ansatzCount, ansatzCount);
     lhsAdaptor.noalias() =
@@ -165,8 +166,8 @@ template <maths::Expression TDirichlet,
           CellLike TCell>
 unsigned
 DirichletPenaltyIntegrand<TDirichlet, TAnsatz, TEmbedding, TCell>::size(
-    Ref<const Context> rContext) const noexcept {
-    const auto ansatzCount = _ansatzSpace.size(rContext);
+    Ref<const InContext> rInContext) const noexcept {
+    const auto ansatzCount = _ansatzSpace.size(rInContext);
     return ansatzCount * ansatzCount // <= LHS contribution
            + ansatzCount;            // <= RHS contribution
 }
@@ -177,10 +178,10 @@ template <maths::Expression TDirichlet,
           CellLike TCell>
 unsigned
 DirichletPenaltyIntegrand<TDirichlet, TAnsatz, TEmbedding, TCell>::bufferSize(
-    Ref<const Context> rContext) const noexcept {
+    Ref<const InContext> rInContext) const noexcept {
     const std::array<unsigned, 4> nestedBufferRequirements{
         _dirichletFunctor.bufferSize(),
-        _ansatzSpace.bufferSize(rContext),
+        _ansatzSpace.bufferSize(rInContext),
         _embedding.bufferSize(),
         _cellInverseTransform.bufferSize()};
     const unsigned nestedBufferSize = *std::max_element(

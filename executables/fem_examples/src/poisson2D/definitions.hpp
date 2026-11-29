@@ -33,7 +33,7 @@ using Basis = maths::Polynomial<Scalar,-1,TrackedStandardAllocator<Scalar>>;
 
 /// @brief Cells' ansatz space type.
 /// @details Spans the full outer product space of the basis functions.
-using Ansatz = maths::AnsatzSpace<Basis,Dimension,0ul,TrackedStandardAllocator<Basis>>;
+using Ansatz = maths::AnsatzSpace<Basis,Dimension,TrackedStandardAllocator<Basis>>;
 
 
 } // namespace cie::fem

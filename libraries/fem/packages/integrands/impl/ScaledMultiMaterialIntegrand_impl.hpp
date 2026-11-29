@@ -89,24 +89,19 @@ void ScaledMultiMaterialIntegrand<TI, MID, MC>::evaluate(
 /// @{
 
 template <maths::SliceableExpression TI, class MID, int MC>
-unsigned ScaledMultiMaterialIntegrand<TI, MID, MC>::size() const noexcept
-    requires(!maths::StaticExpression<TI>)
-{
+unsigned ScaledMultiMaterialIntegrand<TI, MID, MC>::size() const noexcept {
     return _integrand.size();
 }
 
 template <maths::SliceableExpression TI, class MID, int MC>
-unsigned ScaledMultiMaterialIntegrand<TI, MID, MC>::bufferSize() const noexcept
-    requires(!maths::StaticExpression<TI>)
-{
+unsigned
+ScaledMultiMaterialIntegrand<TI, MID, MC>::bufferSize() const noexcept {
     return _integrand.bufferSize();
 }
 
 template <maths::SliceableExpression TI, class MID, int MC>
 unsigned ScaledMultiMaterialIntegrand<TI, MID, MC>::size(
-    Ref<const Context> rContext) const noexcept
-    requires(!maths::StaticExpression<TI>)
-{
+    Ref<const Context> rContext) const noexcept {
     InContext inContext;
     inContext.fill(rContext);
     return this->size(inContext);
@@ -114,17 +109,13 @@ unsigned ScaledMultiMaterialIntegrand<TI, MID, MC>::size(
 
 template <maths::SliceableExpression TI, class MID, int MC>
 unsigned ScaledMultiMaterialIntegrand<TI, MID, MC>::size(
-    Ref<const InContext> rInContext) const noexcept
-    requires(!maths::StaticExpression<TI>)
-{
+    Ref<const InContext> rInContext) const noexcept {
     return _integrand.size(rInContext);
 }
 
 template <maths::SliceableExpression TI, class MID, int MC>
 unsigned ScaledMultiMaterialIntegrand<TI, MID, MC>::bufferSize(
-    Ref<const Context> rContext) const noexcept
-    requires(!maths::StaticExpression<TI>)
-{
+    Ref<const Context> rContext) const noexcept {
     InContext inContext;
     inContext.fill(rContext);
     return this->bufferSize(inContext);
@@ -132,103 +123,22 @@ unsigned ScaledMultiMaterialIntegrand<TI, MID, MC>::bufferSize(
 
 template <maths::SliceableExpression TI, class MID, int MC>
 unsigned ScaledMultiMaterialIntegrand<TI, MID, MC>::bufferSize(
-    Ref<const InContext> rInContext) const noexcept
-    requires(!maths::StaticExpression<TI>)
-{
+    Ref<const InContext> rInContext) const noexcept {
     return _integrand.bufferSize(rInContext);
 }
 
 template <maths::SliceableExpression TI, class MID, int MC>
 std::array<typename TI::Context::Value,
            ScaledMultiMaterialIntegrand<TI, MID, MC>::ParametricDimension>
-ScaledMultiMaterialIntegrand<TI, MID, MC>::contextBounds() const noexcept
-    requires(!maths::StaticExpression<TI>)
-{
+ScaledMultiMaterialIntegrand<TI, MID, MC>::contextBounds() const noexcept {
     return _integrand.contextBounds();
 }
 
 template <maths::SliceableExpression TI, class MID, int MC>
 typename ScaledMultiMaterialIntegrand<TI, MID, MC>::OutContext
 ScaledMultiMaterialIntegrand<TI, MID, MC>::outContext(
-    Ref<const InContext> rInContext,
-    Ref<maths::BasisMaskArena> rArena) const
-    requires(!maths::StaticExpression<TI>)
-{
+    Ref<const InContext> rInContext, Ref<maths::BasisMaskArena> rArena) const {
     return _integrand.outContext(rInContext, rArena);
-}
-
-/// @}
-/// @name Static Expression Interface
-/// @{
-
-template <maths::SliceableExpression TI, class MID, int MC>
-constexpr unsigned ScaledMultiMaterialIntegrand<TI, MID, MC>::size() noexcept
-    requires maths::StaticExpression<TI>
-{
-    return TI::size();
-}
-
-template <maths::SliceableExpression TI, class MID, int MC>
-constexpr unsigned
-ScaledMultiMaterialIntegrand<TI, MID, MC>::bufferSize() noexcept
-    requires maths::StaticExpression<TI>
-{
-    return TI::bufferSize();
-}
-
-template <maths::SliceableExpression TI, class MID, int MC>
-unsigned ScaledMultiMaterialIntegrand<TI, MID, MC>::size(
-    Ref<const Context> rContext) noexcept
-    requires maths::StaticExpression<TI>
-{
-    InContext inContext;
-    inContext.fill(rContext);
-    return size(inContext);
-}
-
-template <maths::SliceableExpression TI, class MID, int MC>
-unsigned ScaledMultiMaterialIntegrand<TI, MID, MC>::size(
-    Ref<const InContext> rInContext) noexcept
-    requires maths::StaticExpression<TI>
-{
-    return TI::size(rInContext);
-}
-
-template <maths::SliceableExpression TI, class MID, int MC>
-unsigned ScaledMultiMaterialIntegrand<TI, MID, MC>::bufferSize(
-    Ref<const Context> rContext) noexcept
-    requires maths::StaticExpression<TI>
-{
-    InContext inContext;
-    inContext.fill(rContext);
-    return bufferSize(inContext);
-}
-
-template <maths::SliceableExpression TI, class MID, int MC>
-unsigned ScaledMultiMaterialIntegrand<TI, MID, MC>::bufferSize(
-    Ref<const InContext> rInContext) noexcept
-    requires maths::StaticExpression<TI>
-{
-    return TI::bufferSize(rInContext);
-}
-
-template <maths::SliceableExpression TI, class MID, int MC>
-constexpr std::array<
-    typename TI::Context::Value,
-    ScaledMultiMaterialIntegrand<TI, MID, MC>::ParametricDimension>
-ScaledMultiMaterialIntegrand<TI, MID, MC>::contextBounds() noexcept
-    requires(maths::StaticExpression<TI>)
-{
-    return TI::contextBounds();
-}
-
-template <maths::SliceableExpression TI, class MID, int MC>
-typename ScaledMultiMaterialIntegrand<TI, MID, MC>::OutContext
-ScaledMultiMaterialIntegrand<TI, MID, MC>::outContext(
-    Ref<const InContext> rInContext, Ref<maths::BasisMaskArena> rArena)
-    requires maths::StaticExpression<TI>
-{
-    return TI::outContext(rInContext, rArena);
 }
 
 /// @}

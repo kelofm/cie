@@ -71,67 +71,26 @@ class LinearIsotropicStiffnessIntegrand
     /// @name Runtime Expression Interface
     /// @{
 
-    unsigned size() const noexcept
-        requires(!maths::StaticExpression<TAnsatzDerivatives>);
+    unsigned size() const noexcept;
 
-    unsigned bufferSize() const noexcept
-        requires(!maths::StaticExpression<TAnsatzDerivatives>);
+    unsigned bufferSize() const noexcept;
 
     /// @see @ref SliceableExpression
-    unsigned size(Ref<const Context> rContext) const noexcept
-        requires(!maths::StaticExpression<TAnsatzDerivatives>);
+    unsigned size(Ref<const Context> rContext) const noexcept;
 
-    unsigned size(Ref<const InContext> rInContext) const noexcept
-        requires(!maths::StaticExpression<TAnsatzDerivatives>);
+    unsigned size(Ref<const InContext> rInContext) const noexcept;
 
     /// @see @ref SliceableExpression
-    unsigned bufferSize(Ref<const Context> rContext) const noexcept
-        requires(!maths::StaticExpression<TAnsatzDerivatives>);
+    unsigned bufferSize(Ref<const Context> rContext) const noexcept;
 
-    unsigned bufferSize(Ref<const InContext> rInContext) const noexcept
-        requires(!maths::StaticExpression<TAnsatzDerivatives>);
+    unsigned bufferSize(Ref<const InContext> rInContext) const noexcept;
 
     /// @see @ref SliceableExpression
     std::array<typename Context::Value, ParametricDimension>
-    contextBounds() const noexcept
-        requires(!maths::StaticExpression<TAnsatzDerivatives>);
+    contextBounds() const noexcept;
 
     OutContext outContext(Ref<const InContext> rInContext,
-                          Ref<maths::BasisMaskArena> rArena) const
-        requires(!maths::StaticExpression<TAnsatzDerivatives>);
-
-    /// @}
-    /// @name Static Expression Interface
-    /// @{
-
-    static constexpr unsigned size() noexcept
-        requires(maths::StaticExpression<TAnsatzDerivatives>);
-
-    static constexpr unsigned bufferSize() noexcept
-        requires(maths::StaticExpression<TAnsatzDerivatives>);
-
-    /// @see @ref SliceableExpression
-    static unsigned size(Ref<const Context> rContext) noexcept
-        requires(maths::StaticExpression<TAnsatzDerivatives>);
-
-    static unsigned size(Ref<const InContext> rInContext) noexcept
-        requires(maths::StaticExpression<TAnsatzDerivatives>);
-
-    /// @see @ref SliceableExpression
-    static unsigned bufferSize(Ref<const Context> rContext) noexcept
-        requires(maths::StaticExpression<TAnsatzDerivatives>);
-
-    static unsigned bufferSize(Ref<const InContext> rInContext) noexcept
-        requires(maths::StaticExpression<TAnsatzDerivatives>);
-
-    /// @see @ref SliceableExpression
-    static constexpr std::array<typename Context::Value, ParametricDimension>
-    contextBounds() noexcept
-        requires(maths::StaticExpression<TAnsatzDerivatives>);
-
-    static OutContext outContext(Ref<const InContext> rInContext,
-                                 Ref<maths::BasisMaskArena> rArena)
-        requires(maths::StaticExpression<TAnsatzDerivatives>);
+                          Ref<maths::BasisMaskArena> rArena) const;
 
     /// @}
     /// @name Serialization

@@ -18,7 +18,7 @@ CIE_TEST_CASE("LinearIsotropicStiffnessIntegrand", "[integrands]") {
     constexpr unsigned Dimension = 2u;
 
     using Basis = maths::Polynomial<Scalar, 1>;
-    using Ansatz = maths::AnsatzSpace<Basis, Dimension, 2>;
+    using Ansatz = maths::AnsatzSpace<Basis, Dimension>;
     using Transform = maths::IdentityTransform<Scalar, Dimension>;
 
     // Define a bilinear ansatz space.

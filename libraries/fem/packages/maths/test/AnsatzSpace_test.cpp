@@ -154,7 +154,7 @@ CIE_TEST_CASE("AnsatzSpace", "[maths]") {
     }
 
     {
-        CIE_TEST_CASE_INIT("static")
+        CIE_TEST_CASE_INIT("slicing")
         using Point = Kernel<2, T>::Point;
 
 #define CIE_TMP_CHECK(ANSATZ_SPACE)                                            \
@@ -302,8 +302,8 @@ CIE_TEST_CASE("AnsatzSpace", "[maths]") {
         }                                                                      \
     }
 
-        using Basis = Polynomial<T, 2>;
-        using Ansatz = AnsatzSpace<Basis, 2, 3>;
+        using Basis = Polynomial<T>;
+        using Ansatz = AnsatzSpace<Basis, 2>;
         static_assert(SliceableExpression<Ansatz>);
         static_assert(SliceableExpression<typename Ansatz::View>);
         static_assert(SliceableExpression<typename Ansatz::Derivative>);
@@ -312,7 +312,7 @@ CIE_TEST_CASE("AnsatzSpace", "[maths]") {
         // Check default constructor.
         CIE_TEST_CHECK_NOTHROW(Ansatz());
 
-        const std::array<Basis, 3> basisFunctions{
+        const Ansatz::AnsatzSet basisFunctions{
             Basis(Basis::Coefficients{0.5, -0.5, 0.0}),
             Basis(Basis::Coefficients{0.5, 0.5, 0.0}),
             Basis(Basis::Coefficients{0.0, 0.0, 1.0})};
@@ -486,209 +486,6 @@ CIE_TEST_CASE("AnsatzSpaceDerivative", "[maths]") {
         {
             CIE_TEST_REQUIRE_NOTHROW(Ansatz::Derivative(basisFunctions));
             const auto derivative = Ansatz::Derivative(basisFunctions);
-            CIE_TMP_CHECK(derivative)
-        }
-
-        // Check move constructor.
-        {
-            auto pSwap = std::make_unique<Ansatz::Derivative>(
-                Ansatz::Derivative(basisFunctions));
-            Ansatz::Derivative other = std::move(*pSwap);
-            pSwap.reset();
-            CIE_TMP_CHECK(other);
-        }
-
-        // Check copy constructor.
-        {
-            auto pSwap = std::make_unique<Ansatz::Derivative>(
-                Ansatz::Derivative(basisFunctions));
-            Ansatz::Derivative other = *pSwap;
-            CIE_TMP_CHECK((*pSwap));
-            CIE_TMP_CHECK(other);
-            pSwap.reset();
-            CIE_TMP_CHECK(other);
-        }
-
-        // Check move assignment operator.
-        {
-            auto pSwap = std::make_unique<Ansatz::Derivative>(
-                Ansatz::Derivative(basisFunctions));
-            Ansatz::Derivative other;
-            other = std::move(*pSwap);
-            pSwap.reset();
-            CIE_TMP_CHECK(other);
-        }
-
-        // Check copy assignment operator.
-        {
-            auto pSwap = std::make_unique<Ansatz::Derivative>(
-                Ansatz::Derivative(basisFunctions));
-            Ansatz::Derivative other;
-            other = *pSwap;
-            CIE_TMP_CHECK((*pSwap));
-            CIE_TMP_CHECK(other);
-            pSwap.reset();
-            CIE_TMP_CHECK(other);
-        }
-
-        // Check serialization and deserialization.
-        {
-            Ansatz::Derivative instance(basisFunctions);
-            std::stringstream stream;
-            CIE_TEST_REQUIRE_NOTHROW(
-                cie::io::Serializer<tags::Binary>::serialize(stream, instance));
-            Ansatz::Derivative other;
-            CIE_TEST_REQUIRE_NOTHROW(
-                cie::io::Serializer<tags::Binary>::deserialize(
-                    stream, other, allocator));
-            CIE_TMP_CHECK(other);
-            CIE_TMP_CHECK(instance);
-        }
-
-#undef CIE_TMP_CHECK
-    }
-
-    {
-        CIE_TEST_CASE_INIT("static")
-        using Basis = Polynomial<T, 1>;
-        using Ansatz = AnsatzSpace<Basis, 2, 2>;
-
-        const std::array<Basis, 2> basisFunctions{
-            Basis(Basis::Coefficients{0.5, -0.5}),
-            Basis(Basis::Coefficients{0.5, 0.5})};
-
-#define CIE_TMP_CHECK(ANSATZ_DERIVATIVE)                                       \
-    {                                                                          \
-        CIE_TEST_REQUIRE(ANSATZ_DERIVATIVE.size() == 8);                       \
-                                                                               \
-        using Point = Kernel<2, T>::Point;                                     \
-        const T x = 2;                                                         \
-        const T y = 3;                                                         \
-        const Point p0{-x, -y};                                                \
-        const Point p1{x, -y};                                                 \
-        const Point p2{-x, y};                                                 \
-        const Point p3{x, y};                                                  \
-        std::vector<T> b(ANSATZ_DERIVATIVE.bufferSize());                      \
-                                                                               \
-        std::array<T, 8> results;                                              \
-        const auto sliceStorage = BasisMaskStorage<2>::fromRanges(             \
-            Ansatz::Context::Shape{2, 2},                                      \
-            Ansatz::Context::Shape{0, 0},                                      \
-            std::array<Ansatz::Context::Value, 4>{0, 1, 1, 2});                \
-        const auto slice = sliceStorage.view();                                \
-        const Ansatz::Derivative::InContext inContext{slice};                  \
-        BasisMaskArena outputArena, viewOutputArena;                           \
-        const auto outputContext =                                             \
-            ANSATZ_DERIVATIVE.outContext(inContext, outputArena);              \
-        const auto viewOutputContext =                                         \
-            ANSATZ_DERIVATIVE.makeView().outContext(inContext,                 \
-                                                    viewOutputArena);          \
-        CIE_TEST_REQUIRE(outputContext.count() ==                              \
-                         ANSATZ_DERIVATIVE.size(inContext));                   \
-        CIE_TEST_REQUIRE(viewOutputContext.count() == outputContext.count());  \
-        std::array<Ansatz::Context::Value, 2> sliceIndices;                    \
-        std::array<Ansatz::Context::Value, 2> mappedIndices;                   \
-        const std::array<Ansatz::Context::Value, 3> outputBounds{2, 2, 2};     \
-        CIE_TEST_REQUIRE_NOTHROW(                                              \
-            outputContext.expand(outputBounds, mappedIndices));                \
-        CIE_TEST_REQUIRE(mappedIndices[0] == 2);                               \
-        CIE_TEST_REQUIRE(mappedIndices[1] == 6);                               \
-        std::array<T, 2> slicedResults;                                        \
-        const std::array<Ansatz::Context::Value, 2> range{2, 2};               \
-        CIE_TEST_REQUIRE_NOTHROW(slice.expand(range, sliceIndices));           \
-        CIE_TEST_REQUIRE(sliceIndices[0] == 2);                                \
-        sliceIndices[1] = (sliceIndices[0] + 1) * 2;                           \
-        CIE_TEST_REQUIRE(ANSATZ_DERIVATIVE.size(inContext) == 2);              \
-                                                                               \
-        {                                                                      \
-            Point point{-x, -y};                                               \
-            const std::array<T, 8> reference{                                  \
-                -1.00, 1.00, 0.50, -0.50, -0.75, 0.25, 0.75, -0.25};           \
-                                                                               \
-            CIE_TEST_CHECK_NOTHROW(                                            \
-                ANSATZ_DERIVATIVE.evaluate(point, results, b));                \
-            for (std::size_t iComponent = 0ul; iComponent < reference.size();  \
-                 ++iComponent)                                                 \
-                CIE_TEST_CHECK(results[iComponent] ==                          \
-                               Approx(reference[iComponent]));                 \
-                                                                               \
-            CIE_TEST_CHECK_NOTHROW(ANSATZ_DERIVATIVE.evaluate(                 \
-                point, slicedResults, b, inContext));                          \
-            for (std::size_t iComponent = 0ul;                                 \
-                 iComponent < sliceIndices.size();                             \
-                 ++iComponent)                                                 \
-                CIE_TEST_CHECK(slicedResults[iComponent] ==                    \
-                               Approx(reference[sliceIndices[iComponent]]));   \
-        }                                                                      \
-        {                                                                      \
-            Point point{x, -y};                                                \
-            const std::array<T, 8> reference{                                  \
-                -1.00, 1.00, 0.50, -0.50, 0.25, -0.75, -0.25, 0.75};           \
-                                                                               \
-            CIE_TEST_CHECK_NOTHROW(                                            \
-                ANSATZ_DERIVATIVE.evaluate(point, results, b));                \
-            for (std::size_t iComponent = 0ul; iComponent < reference.size();  \
-                 ++iComponent)                                                 \
-                CIE_TEST_CHECK(results[iComponent] ==                          \
-                               Approx(reference[iComponent]));                 \
-                                                                               \
-            CIE_TEST_CHECK_NOTHROW(ANSATZ_DERIVATIVE.evaluate(                 \
-                point, slicedResults, b, inContext));                          \
-            for (std::size_t iComponent = 0ul;                                 \
-                 iComponent < sliceIndices.size();                             \
-                 ++iComponent)                                                 \
-                CIE_TEST_CHECK(slicedResults[iComponent] ==                    \
-                               Approx(reference[sliceIndices[iComponent]]));   \
-        }                                                                      \
-        {                                                                      \
-            Point point{-x, y};                                                \
-            const std::array<T, 8> reference{                                  \
-                0.50, -0.50, -1.00, 1.00, -0.75, 0.25, 0.75, -0.25};           \
-                                                                               \
-            CIE_TEST_CHECK_NOTHROW(                                            \
-                ANSATZ_DERIVATIVE.evaluate(point, results, b));                \
-            for (std::size_t iComponent = 0ul; iComponent < reference.size();  \
-                 ++iComponent)                                                 \
-                CIE_TEST_CHECK(results[iComponent] ==                          \
-                               Approx(reference[iComponent]));                 \
-                                                                               \
-            CIE_TEST_CHECK_NOTHROW(ANSATZ_DERIVATIVE.evaluate(                 \
-                point, slicedResults, b, inContext));                          \
-            for (std::size_t iComponent = 0ul;                                 \
-                 iComponent < sliceIndices.size();                             \
-                 ++iComponent)                                                 \
-                CIE_TEST_CHECK(slicedResults[iComponent] ==                    \
-                               Approx(reference[sliceIndices[iComponent]]));   \
-        }                                                                      \
-        {                                                                      \
-            Point point{x, y};                                                 \
-            const std::array<T, 8> reference{                                  \
-                0.50, -0.50, -1.00, 1.00, 0.25, -0.75, -0.25, 0.75};           \
-                                                                               \
-            CIE_TEST_CHECK_NOTHROW(                                            \
-                ANSATZ_DERIVATIVE.evaluate(point, results, b));                \
-            for (std::size_t iComponent = 0ul; iComponent < reference.size();  \
-                 ++iComponent)                                                 \
-                CIE_TEST_CHECK(results[iComponent] ==                          \
-                               Approx(reference[iComponent]));                 \
-                                                                               \
-            CIE_TEST_CHECK_NOTHROW(ANSATZ_DERIVATIVE.evaluate(                 \
-                point, slicedResults, b, inContext));                          \
-            for (std::size_t iComponent = 0ul;                                 \
-                 iComponent < sliceIndices.size();                             \
-                 ++iComponent)                                                 \
-                CIE_TEST_CHECK(slicedResults[iComponent] ==                    \
-                               Approx(reference[sliceIndices[iComponent]]));   \
-        }                                                                      \
-    }
-
-        // Check default constructor.
-        CIE_TEST_REQUIRE_NOTHROW(Ansatz::Derivative());
-
-        // Check constructor.
-        {
-            CIE_TEST_REQUIRE_NOTHROW(Ansatz::Derivative(basisFunctions));
-            const Ansatz::Derivative derivative(basisFunctions);
             CIE_TMP_CHECK(derivative)
         }
 

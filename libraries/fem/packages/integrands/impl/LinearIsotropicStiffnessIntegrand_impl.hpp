@@ -154,35 +154,28 @@ void LinearIsotropicStiffnessIntegrand<TAD, TT>::evaluate(
 /// @{
 
 template <maths::Expression TAD, maths::SpatialTransform TT>
-unsigned LinearIsotropicStiffnessIntegrand<TAD, TT>::size() const noexcept
-    requires(!maths::StaticExpression<TAD>)
-{
+unsigned LinearIsotropicStiffnessIntegrand<TAD, TT>::size() const noexcept {
     const auto derivativeComponentCount = _ansatzDerivatives.size();
     const auto ansatzCount = derivativeComponentCount / ParametricDimension;
     return ansatzCount * ansatzCount;
 }
 
 template <maths::Expression TAD, maths::SpatialTransform TT>
-unsigned LinearIsotropicStiffnessIntegrand<TAD, TT>::bufferSize() const noexcept
-    requires(!maths::StaticExpression<TAD>)
-{
+unsigned
+LinearIsotropicStiffnessIntegrand<TAD, TT>::bufferSize() const noexcept {
     return 2 * _ansatzDerivatives.size() + _ansatzDerivatives.bufferSize();
 }
 
 template <maths::Expression TAD, maths::SpatialTransform TT>
 unsigned LinearIsotropicStiffnessIntegrand<TAD, TT>::size(
-    Ref<const Context> rContext) const noexcept
-    requires(!maths::StaticExpression<TAD>)
-{
+    Ref<const Context> rContext) const noexcept {
     const InContext inContext{rContext, rContext};
     return this->size(inContext);
 }
 
 template <maths::Expression TAD, maths::SpatialTransform TT>
 unsigned LinearIsotropicStiffnessIntegrand<TAD, TT>::size(
-    Ref<const InContext> rInContext) const noexcept
-    requires(!maths::StaticExpression<TAD>)
-{
+    Ref<const InContext> rInContext) const noexcept {
     using DerivativeInContext = typename TAD::InContext;
     const unsigned rowCount =
         _ansatzDerivatives.size(DerivativeInContext{rInContext[0]}) /
@@ -195,18 +188,14 @@ unsigned LinearIsotropicStiffnessIntegrand<TAD, TT>::size(
 
 template <maths::Expression TAD, maths::SpatialTransform TT>
 unsigned LinearIsotropicStiffnessIntegrand<TAD, TT>::bufferSize(
-    Ref<const Context> rContext) const noexcept
-    requires(!maths::StaticExpression<TAD>)
-{
+    Ref<const Context> rContext) const noexcept {
     const InContext inContext{rContext, rContext};
     return this->bufferSize(inContext);
 }
 
 template <maths::Expression TAD, maths::SpatialTransform TT>
 unsigned LinearIsotropicStiffnessIntegrand<TAD, TT>::bufferSize(
-    Ref<const InContext> rInContext) const noexcept
-    requires(!maths::StaticExpression<TAD>)
-{
+    Ref<const InContext> rInContext) const noexcept {
     using DerivativeInContext = typename TAD::InContext;
     const DerivativeInContext rowContext{rInContext[0]};
     const DerivativeInContext columnContext{rInContext[1]};
@@ -220,106 +209,14 @@ unsigned LinearIsotropicStiffnessIntegrand<TAD, TT>::bufferSize(
 template <maths::Expression TAD, maths::SpatialTransform TT>
 std::array<typename LinearIsotropicStiffnessIntegrand<TAD, TT>::Context::Value,
            LinearIsotropicStiffnessIntegrand<TAD, TT>::ParametricDimension>
-LinearIsotropicStiffnessIntegrand<TAD, TT>::contextBounds() const noexcept
-    requires(!maths::StaticExpression<TAD>)
-{
+LinearIsotropicStiffnessIntegrand<TAD, TT>::contextBounds() const noexcept {
     return _ansatzDerivatives.contextBounds();
 }
 
 template <maths::Expression TAD, maths::SpatialTransform TT>
 typename LinearIsotropicStiffnessIntegrand<TAD, TT>::OutContext
 LinearIsotropicStiffnessIntegrand<TAD, TT>::outContext(
-    Ref<const InContext> rInContext,
-    Ref<maths::BasisMaskArena> rArena) const
-    requires(!maths::StaticExpression<TAD>)
-{
-    return maths::tensorProduct<ParametricDimension>(
-        rInContext[0], rInContext[1], rArena);
-}
-
-/// @}
-/// @name Static Expression Interface
-/// @{
-
-template <maths::Expression TAD, maths::SpatialTransform TT>
-constexpr unsigned LinearIsotropicStiffnessIntegrand<TAD, TT>::size() noexcept
-    requires(maths::StaticExpression<TAD>)
-{
-    const auto derivativeComponentCount = TAD::size();
-    const auto ansatzCount = derivativeComponentCount / ParametricDimension;
-    return ansatzCount * ansatzCount;
-}
-
-template <maths::Expression TAD, maths::SpatialTransform TT>
-constexpr unsigned
-LinearIsotropicStiffnessIntegrand<TAD, TT>::bufferSize() noexcept
-    requires(maths::StaticExpression<TAD>)
-{
-    return 2 * TAD::size() + TAD::bufferSize();
-}
-
-template <maths::Expression TAD, maths::SpatialTransform TT>
-unsigned LinearIsotropicStiffnessIntegrand<TAD, TT>::size(
-    Ref<const Context> rContext) noexcept
-    requires(maths::StaticExpression<TAD>)
-{
-    const InContext inContext{rContext, rContext};
-    return size(inContext);
-}
-
-template <maths::Expression TAD, maths::SpatialTransform TT>
-unsigned LinearIsotropicStiffnessIntegrand<TAD, TT>::size(
-    Ref<const InContext> rInContext) noexcept
-    requires(maths::StaticExpression<TAD>)
-{
-    using DerivativeInContext = typename TAD::InContext;
-    const unsigned rowCount =
-        TAD::size(DerivativeInContext{rInContext[0]}) / ParametricDimension;
-    const unsigned columnCount =
-        TAD::size(DerivativeInContext{rInContext[1]}) / ParametricDimension;
-    return rowCount * columnCount;
-}
-
-template <maths::Expression TAD, maths::SpatialTransform TT>
-unsigned LinearIsotropicStiffnessIntegrand<TAD, TT>::bufferSize(
-    Ref<const Context> rContext) noexcept
-    requires(maths::StaticExpression<TAD>)
-{
-    const InContext inContext{rContext, rContext};
-    return bufferSize(inContext);
-}
-
-template <maths::Expression TAD, maths::SpatialTransform TT>
-unsigned LinearIsotropicStiffnessIntegrand<TAD, TT>::bufferSize(
-    Ref<const InContext> rInContext) noexcept
-    requires(maths::StaticExpression<TAD>)
-{
-    using DerivativeInContext = typename TAD::InContext;
-    const DerivativeInContext rowContext{rInContext[0]};
-    const DerivativeInContext columnContext{rInContext[1]};
-    const unsigned rowSize = TAD::size(rowContext);
-    const unsigned columnSize = TAD::size(columnContext);
-    return rowSize + columnSize +
-           std::max(TAD::bufferSize(rowContext),
-                    TAD::bufferSize(columnContext));
-}
-
-template <maths::Expression TAD, maths::SpatialTransform TT>
-constexpr std::array<
-    typename LinearIsotropicStiffnessIntegrand<TAD, TT>::Context::Value,
-    LinearIsotropicStiffnessIntegrand<TAD, TT>::ParametricDimension>
-LinearIsotropicStiffnessIntegrand<TAD, TT>::contextBounds() noexcept
-    requires(maths::StaticExpression<TAD>)
-{
-    return TAD::contextBounds();
-}
-
-template <maths::Expression TAD, maths::SpatialTransform TT>
-typename LinearIsotropicStiffnessIntegrand<TAD, TT>::OutContext
-LinearIsotropicStiffnessIntegrand<TAD, TT>::outContext(
-    Ref<const InContext> rInContext, Ref<maths::BasisMaskArena> rArena)
-    requires(maths::StaticExpression<TAD>)
-{
+    Ref<const InContext> rInContext, Ref<maths::BasisMaskArena> rArena) const {
     return maths::tensorProduct<ParametricDimension>(
         rInContext[0], rInContext[1], rArena);
 }

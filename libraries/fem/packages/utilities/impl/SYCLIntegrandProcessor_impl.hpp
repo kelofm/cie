@@ -292,12 +292,10 @@ void SYCLIntegrandProcessor<Dim, TIntegrand, TQD>::execute(
             std::is_default_constructible_v<DeviceIntegrand>,
             "Dynamically sized integrands must be default constructible "
             "after rebinding their allocators");
-        if constexpr (!maths::StaticExpression<TIntegrand>) {
-            CIE_CHECK(this->_pImpl->pIntegrandStats != nullptr,
-                      "SYCLIntegrandProcessor requires integrand allocator "
-                      "statistics "
-                      "(AllocatorStats) for dynamically sized integrands")
-        }
+        CIE_CHECK(this->_pImpl->pIntegrandStats != nullptr,
+                  "SYCLIntegrandProcessor requires integrand allocator "
+                  "statistics "
+                  "(AllocatorStats) for dynamically sized integrands")
 
         // Serialize the integrands and lay out the device memory pool. Each
         // cell occupies one pool block: aligned object storage followed by its arena.
@@ -310,13 +308,11 @@ void SYCLIntegrandProcessor<Dim, TIntegrand, TQD>::execute(
         std::size_t poolSize = 0ul;
         for (std::size_t iCell = 0ul; iCell < rCells.size(); ++iCell) {
             const auto& rCell = rCells[iCell];
-            if constexpr (!maths::StaticExpression<TIntegrand>) {
-                CIE_CHECK(this->_pImpl->pIntegrandStats != nullptr,
-                          "Dynamic integrands must be constructed with tracked "
-                          "allocators "
-                          "sharing the statistics object passed to "
-                          "SYCLIntegrandProcessor")
-            }
+            CIE_CHECK(this->_pImpl->pIntegrandStats != nullptr,
+                      "Dynamic integrands must be constructed with tracked "
+                      "allocators "
+                      "sharing the statistics object passed to "
+                      "SYCLIntegrandProcessor")
             std::ostringstream stream;
             cie::io::BinarySerializer::serialize(stream, rCell.integrand);
             const std::string bytes = stream.str();

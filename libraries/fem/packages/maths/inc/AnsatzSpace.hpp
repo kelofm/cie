@@ -13,19 +13,15 @@
 
 namespace cie::fem::maths {
 
-template <class, unsigned, std::size_t, class> class AnsatzSpace;
+template <class, unsigned, class> class AnsatzSpace;
 
-template <class, unsigned, std::size_t, class> class AnsatzSpaceDerivative;
+template <class, unsigned, class> class AnsatzSpaceDerivative;
 
 /// @ingroup fem
-template <class TScalarExpression, unsigned Dim, std::size_t SetSize = 0ul>
+template <class TScalarExpression, unsigned Dim>
 class AnsatzSpaceDerivativeView
     : public ExpressionTraits<typename TScalarExpression::Value> {
     public:
-    constexpr static inline bool hasStaticBasis =
-        (SetSize != 0ul) && StaticExpression<TScalarExpression> &&
-        StaticExpression<typename TScalarExpression::Derivative>;
-
     static constexpr unsigned ParametricDimension = Dim;
 
     using typename ExpressionTraits<typename TScalarExpression::Value>::Value;
@@ -50,32 +46,18 @@ class AnsatzSpaceDerivativeView
     template <template <class...> class TOtherAllocator, class TOther>
     using Rebind = AnsatzSpaceDerivativeView<
         typename TScalarExpression::template Rebind<TOtherAllocator, TOther>,
-        Dim,
-        SetSize>;
+        Dim>;
 
     public:
     constexpr AnsatzSpaceDerivativeView() noexcept;
 
-    constexpr AnsatzSpaceDerivativeView(
-        std::span<const TScalarExpression, SetSize> ansatzSet,
-        std::span<const typename TScalarExpression::Derivative, SetSize>
-            derivativeSet) noexcept
-        requires(hasStaticBasis);
-
     AnsatzSpaceDerivativeView(
         std::span<const TScalarExpression> ansatzSet,
-        std::span<const typename TScalarExpression::Derivative> derivativeSet)
-        requires(!hasStaticBasis);
+        std::span<const typename TScalarExpression::Derivative> derivativeSet);
 
     AnsatzSpaceDerivativeView(
         std::array<SetSpan, Dim> ansatzSets,
-        std::array<DerivativeSetSpan, Dim> derivativeSets)
-        requires(!hasStaticBasis);
-
-    constexpr AnsatzSpaceDerivativeView(
-        std::array<SetSpan, Dim> ansatzSets,
-        std::array<DerivativeSetSpan, Dim> derivativeSets) noexcept
-        requires(hasStaticBasis);
+        std::array<DerivativeSetSpan, Dim> derivativeSets);
 
     /// @name Common Expression Interface
     /// @{
@@ -88,89 +70,26 @@ class AnsatzSpaceDerivativeView
                   BufferSpan buffer,
                   Ref<const InContext> rInContext) const;
 
-    void evaluate(ConstSpan in,
-                  Span out,
-                  BufferSpan buffer,
-                  Ref<const Context> rContext) const;
-
     /// @}
     /// @name Runtime Expression Interface
     /// @{
 
-    unsigned size() const noexcept
-        requires(!hasStaticBasis);
+    unsigned size() const noexcept;
 
-    unsigned bufferSize() const noexcept
-        requires(!hasStaticBasis);
+    unsigned bufferSize() const noexcept;
 
     /// @see @ref SliceableExpression
-    unsigned size(Ref<const InContext> rInContext) const noexcept
-        requires(!hasStaticBasis);
-
-    unsigned size(Ref<const Context> rContext) const noexcept
-        requires(!hasStaticBasis)
-    {
-        return this->size(InContext{rContext});
-    }
+    unsigned size(Ref<const InContext> rInContext) const noexcept;
 
     /// @see @ref SliceableExpression
-    unsigned bufferSize(Ref<const InContext> rInContext) const noexcept
-        requires(!hasStaticBasis);
-
-    unsigned bufferSize(Ref<const Context> rContext) const noexcept
-        requires(!hasStaticBasis)
-    {
-        return this->bufferSize(InContext{rContext});
-    }
+    unsigned bufferSize(Ref<const InContext> rInContext) const noexcept;
 
     /// @see @ref SliceableExpression
-    std::array<typename Context::Value, Dim> contextBounds() const noexcept
-        requires(!hasStaticBasis);
+    std::array<typename Context::Value, Dim> contextBounds() const noexcept;
 
     /// @see @ref SliceableExpression
     OutContext outContext(Ref<const InContext> rInContext,
-                          Ref<BasisMaskArena> rArena) const
-        requires(!hasStaticBasis);
-
-    /// @}
-    /// @name Static Expression Interface
-    /// @{
-
-    static constexpr unsigned size() noexcept
-        requires(hasStaticBasis);
-
-    static constexpr unsigned bufferSize() noexcept
-        requires(hasStaticBasis);
-
-    /// @see @ref SliceableExpression
-    static unsigned size(Ref<const InContext> rInContext) noexcept
-        requires(hasStaticBasis);
-
-    static unsigned size(Ref<const Context> rContext) noexcept
-        requires(hasStaticBasis)
-    {
-        return size(InContext{rContext});
-    }
-
-    /// @see @ref SliceableExpression
-    static unsigned bufferSize(Ref<const InContext> rInContext) noexcept
-        requires(hasStaticBasis);
-
-    static unsigned bufferSize(Ref<const Context> rContext) noexcept
-        requires(hasStaticBasis)
-    {
-        return bufferSize(InContext{rContext});
-    }
-
-    /// @see @ref SliceableExpression
-    static constexpr std::array<typename Context::Value, Dim>
-    contextBounds() noexcept
-        requires(hasStaticBasis);
-
-    /// @see @ref SliceableExpression
-    static OutContext outContext(Ref<const InContext> rInContext,
-                                 Ref<BasisMaskArena> rArena)
-        requires(hasStaticBasis);
+                          Ref<BasisMaskArena> rArena) const;
 
     /// @}
 
@@ -186,7 +105,7 @@ class AnsatzSpaceDerivativeView
     derivativeSet(unsigned axis) const noexcept;
 
     private:
-    template <class, unsigned, std::size_t, class>
+    template <class, unsigned, class>
     friend class AnsatzSpaceDerivative;
 
     std::array<SetSpan, Dim> _ansatzSets;
@@ -197,22 +116,18 @@ class AnsatzSpaceDerivativeView
 /// @ingroup fem
 template <class TScalarExpression,
           unsigned Dim,
-          std::size_t SetSize = 0ul,
           class TAllocator = std::allocator<TScalarExpression>>
 class AnsatzSpaceDerivative
     : public ExpressionTraits<typename TScalarExpression::Value> {
     public:
-    using View = AnsatzSpaceDerivativeView<TScalarExpression, Dim, SetSize>;
+    using View = AnsatzSpaceDerivativeView<TScalarExpression, Dim>;
 
     template <template <class...> class TOtherAllocator, class TOther>
     using Rebind = AnsatzSpaceDerivative<
         typename TScalarExpression::template Rebind<TOtherAllocator, TOther>,
         Dim,
-        SetSize,
         TOtherAllocator<typename TScalarExpression::
                             template Rebind<TOtherAllocator, TOther>>>;
-
-    static inline constexpr bool hasStaticBasis = View::hasStaticBasis;
 
     static constexpr unsigned ParametricDimension = Dim;
 
@@ -230,69 +145,29 @@ class AnsatzSpaceDerivative
 
     using OutContext = typename View::OutContext;
 
-    using AnsatzSet = std::conditional_t<
-        hasStaticBasis,
-        std::array<TScalarExpression, SetSize>,
-        std::vector<TScalarExpression, TAllocator>>;
+    using AnsatzSet = std::vector<TScalarExpression, TAllocator>;
 
-    using DerivativeSet = std::conditional_t<
-        hasStaticBasis,
-        std::array<typename TScalarExpression::Derivative, SetSize>,
-        std::vector<
-            typename TScalarExpression::Derivative,
-            typename std::allocator_traits<TAllocator>::template rebind_alloc<
-                typename TScalarExpression::Derivative>>>;
-
-    constexpr AnsatzSpaceDerivative(
-        Ref<const TAllocator> rAllocator = TAllocator()) noexcept
-        requires(hasStaticBasis);
+    using DerivativeSet = std::vector<
+        typename TScalarExpression::Derivative,
+        typename std::allocator_traits<TAllocator>::template rebind_alloc<
+            typename TScalarExpression::Derivative>>;
 
     AnsatzSpaceDerivative(
-        Ref<const TAllocator> rAllocator = TAllocator()) noexcept
-        requires(!hasStaticBasis);
+        Ref<const TAllocator> rAllocator = TAllocator()) noexcept;
 
     AnsatzSpaceDerivative(std::span<const TScalarExpression> ansatzSet,
-                          Ref<const TAllocator> rAllocator = TAllocator())
-        requires(!hasStaticBasis);
-
-    constexpr AnsatzSpaceDerivative(
-        std::span<const TScalarExpression, SetSize> ansatzSet,
-        Ref<const TAllocator> rAllocator = TAllocator()) noexcept
-        requires(hasStaticBasis);
+                          Ref<const TAllocator> rAllocator = TAllocator());
 
     AnsatzSpaceDerivative(std::array<AnsatzSet, Dim>&& rSets,
-                          Ref<const TAllocator> rAllocator = TAllocator())
-        requires(!hasStaticBasis);
+                          Ref<const TAllocator> rAllocator = TAllocator());
 
-    constexpr AnsatzSpaceDerivative(
-        std::array<AnsatzSet, Dim>&& rSets,
-        Ref<const TAllocator> rAllocator = TAllocator()) noexcept
-        requires(hasStaticBasis);
+    AnsatzSpaceDerivative(AnsatzSpaceDerivative&&) noexcept;
 
-    AnsatzSpaceDerivative(AnsatzSpaceDerivative&&) noexcept
-        requires(!hasStaticBasis);
+    AnsatzSpaceDerivative(const AnsatzSpaceDerivative&);
 
-    constexpr AnsatzSpaceDerivative(AnsatzSpaceDerivative&&) noexcept
-        requires(hasStaticBasis);
+    AnsatzSpaceDerivative& operator=(AnsatzSpaceDerivative&&) noexcept;
 
-    AnsatzSpaceDerivative(const AnsatzSpaceDerivative&)
-        requires(!hasStaticBasis);
-
-    constexpr AnsatzSpaceDerivative(const AnsatzSpaceDerivative&) noexcept
-        requires(hasStaticBasis);
-
-    AnsatzSpaceDerivative& operator=(AnsatzSpaceDerivative&&) noexcept
-        requires(!hasStaticBasis);
-
-    constexpr AnsatzSpaceDerivative& operator=(AnsatzSpaceDerivative&&) noexcept
-        requires(hasStaticBasis);
-
-    AnsatzSpaceDerivative& operator=(const AnsatzSpaceDerivative&)
-        requires(!hasStaticBasis);
-
-    constexpr AnsatzSpaceDerivative&
-    operator=(const AnsatzSpaceDerivative&) noexcept
-        requires(hasStaticBasis);
+    AnsatzSpaceDerivative& operator=(const AnsatzSpaceDerivative&);
 
     /// @name Common Expression Interface
     /// @{
@@ -303,127 +178,41 @@ class AnsatzSpaceDerivative
     void evaluate(ConstSpan in,
                   Span out,
                   BufferSpan buffer,
-                  Ref<const Context> rContext) const;
-
-    void evaluate(ConstSpan in,
-                  Span out,
-                  BufferSpan buffer,
                   Ref<const InContext> rInContext) const;
 
     /// @}
     /// @name Runtime Expression Interface
     /// @{
 
-    unsigned size() const noexcept
-        requires(!hasStaticBasis);
+    unsigned size() const noexcept;
 
-    unsigned bufferSize() const noexcept
-        requires(!hasStaticBasis);
+    unsigned bufferSize() const noexcept;
 
     /// @see @ref SliceableExpression
-    unsigned size(Ref<const InContext> rInContext) const noexcept
-        requires(!hasStaticBasis);
-
-    unsigned size(Ref<const Context> rContext) const noexcept
-        requires(!hasStaticBasis)
-    {
-        return this->size(InContext{rContext});
-    }
+    unsigned size(Ref<const InContext> rInContext) const noexcept;
 
     /// @see @ref SliceableExpression
-    unsigned bufferSize(Ref<const InContext> rInContext) const noexcept
-        requires(!hasStaticBasis);
-
-    unsigned bufferSize(Ref<const Context> rContext) const noexcept
-        requires(!hasStaticBasis)
-    {
-        return this->bufferSize(InContext{rContext});
-    }
+    unsigned bufferSize(Ref<const InContext> rInContext) const noexcept;
 
     /// @see @ref SliceableExpression
-    std::array<typename Context::Value, Dim> contextBounds() const noexcept
-        requires(!hasStaticBasis);
+    std::array<typename Context::Value, Dim> contextBounds() const noexcept;
 
     OutContext outContext(Ref<const InContext> rInContext,
-                          Ref<BasisMaskArena> rArena) const
-        requires(!hasStaticBasis);
-
-    /// @}
-    /// @name Static Expression Interface
-    /// @{
-
-    constexpr static unsigned size() noexcept
-        requires(hasStaticBasis);
-
-    constexpr static unsigned bufferSize() noexcept
-        requires(hasStaticBasis);
-
-    /// @see @ref SliceableExpression
-    static unsigned size(Ref<const InContext> rInContext) noexcept
-        requires(hasStaticBasis);
-
-    static unsigned size(Ref<const Context> rContext) noexcept
-        requires(hasStaticBasis)
-    {
-        return size(InContext{rContext});
-    }
-
-    /// @see @ref SliceableExpression
-    static unsigned bufferSize(Ref<const InContext> rInContext) noexcept
-        requires(hasStaticBasis);
-
-    static unsigned bufferSize(Ref<const Context> rContext) noexcept
-        requires(hasStaticBasis)
-    {
-        return bufferSize(InContext{rContext});
-    }
-
-    /// @see @ref SliceableExpression
-    static constexpr std::array<typename Context::Value, Dim>
-    contextBounds() noexcept
-        requires(hasStaticBasis);
-
-    static OutContext outContext(Ref<const InContext> rInContext,
-                                 Ref<BasisMaskArena> rArena)
-        requires(hasStaticBasis);
+                          Ref<BasisMaskArena> rArena) const;
 
     /// @}
 
-    View makeView() const noexcept
-        requires(!hasStaticBasis);
+    View makeView() const noexcept;
 
-    constexpr View makeView() const noexcept
-        requires(hasStaticBasis);
+    std::span<const TScalarExpression> ansatzSet() const noexcept;
 
-    std::span<const TScalarExpression> ansatzSet() const noexcept
-        requires(!hasStaticBasis);
-
-    std::span<const TScalarExpression> ansatzSet(unsigned axis) const noexcept
-        requires(!hasStaticBasis);
+    std::span<const TScalarExpression> ansatzSet(unsigned axis) const noexcept;
 
     std::span<const typename TScalarExpression::Derivative>
-    derivativeSet() const noexcept
-        requires(!hasStaticBasis);
+    derivativeSet() const noexcept;
 
     std::span<const typename TScalarExpression::Derivative>
-    derivativeSet(unsigned axis) const noexcept
-        requires(!hasStaticBasis);
-
-    constexpr std::span<const TScalarExpression, SetSize>
-    ansatzSet() const noexcept
-        requires(hasStaticBasis);
-
-    constexpr std::span<const TScalarExpression, SetSize>
-    ansatzSet(unsigned axis) const noexcept
-        requires(hasStaticBasis);
-
-    constexpr std::span<const typename TScalarExpression::Derivative, SetSize>
-    derivativeSet() const noexcept
-        requires(hasStaticBasis);
-
-    constexpr std::span<const typename TScalarExpression::Derivative, SetSize>
-    derivativeSet(unsigned axis) const noexcept
-        requires(hasStaticBasis);
+    derivativeSet(unsigned axis) const noexcept;
 
     /// @name Serialization
     /// @{
@@ -444,7 +233,7 @@ class AnsatzSpaceDerivative
     /// @}
 
     private:
-    template <class, unsigned, std::size_t, class> friend class AnsatzSpace;
+    template <class, unsigned, class> friend class AnsatzSpace;
 
     std::array<AnsatzSet, Dim> _ansatzSets;
 
@@ -458,14 +247,11 @@ class AnsatzSpaceDerivative
 ///             a_{ij..k} = f_i(\xi_1) f_j (\xi_2) .. f_k(\xi_d) \quad \{i, j, .. k\} \in \{1..p+1\}
 ///          @f]
 /// @ingroup fem
-template <class TScalarExpression, unsigned Dim, std::size_t SetSize = 0ul>
+template <class TScalarExpression, unsigned Dim>
 class AnsatzSpaceView
     : public ExpressionTraits<typename TScalarExpression::Value> {
     public:
     using Base = ExpressionTraits<typename TScalarExpression::Value>;
-
-    constexpr static inline bool hasStaticBasis =
-        (SetSize != 0ul) && StaticExpression<TScalarExpression>;
 
     static constexpr unsigned ParametricDimension = Dim;
 
@@ -488,24 +274,14 @@ class AnsatzSpaceView
     template <template <class...> class TOtherAllocator, class TOther>
     using Rebind = AnsatzSpaceView<
         typename TScalarExpression::template Rebind<TOtherAllocator, TOther>,
-        Dim,
-        SetSize>;
+        Dim>;
 
     constexpr AnsatzSpaceView() noexcept;
 
     constexpr AnsatzSpaceView(
-        std::span<const TScalarExpression> ansatzSet) noexcept
-        requires(!hasStaticBasis);
+        std::span<const TScalarExpression> ansatzSet) noexcept;
 
-    constexpr AnsatzSpaceView(
-        std::span<const TScalarExpression, SetSize> ansatzSet) noexcept
-        requires(hasStaticBasis);
-
-    constexpr AnsatzSpaceView(std::array<SetSpan, Dim> ansatzSets) noexcept
-        requires(!hasStaticBasis);
-
-    constexpr AnsatzSpaceView(std::array<SetSpan, Dim> ansatzSets) noexcept
-        requires(hasStaticBasis);
+    constexpr AnsatzSpaceView(std::array<SetSpan, Dim> ansatzSets) noexcept;
 
     /// @name Common Expression Interface
     /// @{
@@ -516,105 +292,33 @@ class AnsatzSpaceView
     void evaluate(ConstSpan in,
                   Span out,
                   BufferSpan buffer,
-                  Ref<const Context> rContext) const;
-
-    void evaluate(ConstSpan in,
-                  Span out,
-                  BufferSpan buffer,
                   Ref<const InContext> rInContext) const;
 
     /// @}
     /// @name Runtime Expression Interface
     /// @{
 
-    unsigned size() const noexcept
-        requires(!hasStaticBasis);
+    unsigned size() const noexcept;
 
-    unsigned bufferSize() const noexcept
-        requires(!hasStaticBasis);
+    unsigned bufferSize() const noexcept;
 
     /// @see @ref SliceableExpression
-    unsigned size(Ref<const InContext> rInContext) const noexcept
-        requires(!hasStaticBasis);
-
-    unsigned size(Ref<const Context> rContext) const noexcept
-        requires(!hasStaticBasis)
-    {
-        return this->size(InContext{rContext});
-    }
+    unsigned size(Ref<const InContext> rInContext) const noexcept;
 
     /// @see @ref SliceableExpression
-    unsigned bufferSize(Ref<const InContext> rInContext) const noexcept
-        requires(!hasStaticBasis);
-
-    unsigned bufferSize(Ref<const Context> rContext) const noexcept
-        requires(!hasStaticBasis)
-    {
-        return this->bufferSize(InContext{rContext});
-    }
+    unsigned bufferSize(Ref<const InContext> rInContext) const noexcept;
 
     /// @see @ref SliceableExpression
-    std::array<typename Context::Value, Dim> contextBounds() const noexcept
-        requires(!hasStaticBasis);
+    std::array<typename Context::Value, Dim> contextBounds() const noexcept;
 
     OutContext outContext(Ref<const InContext> rInContext,
-                          Ref<BasisMaskArena> rArena) const
-        requires(!hasStaticBasis);
-
-    /// @}
-    /// @name Static Expression Interface
-    /// @{
-
-    static constexpr unsigned size() noexcept
-        requires(hasStaticBasis);
-
-    static constexpr unsigned bufferSize() noexcept
-        requires(hasStaticBasis);
-
-    /// @see @ref SliceableExpression
-    static unsigned size(Ref<const InContext> rInContext) noexcept
-        requires(hasStaticBasis);
-
-    static unsigned size(Ref<const Context> rContext) noexcept
-        requires(hasStaticBasis)
-    {
-        return size(InContext{rContext});
-    }
-
-    /// @see @ref SliceableExpression
-    static unsigned bufferSize(Ref<const InContext> rInContext) noexcept
-        requires(hasStaticBasis);
-
-    static unsigned bufferSize(Ref<const Context> rContext) noexcept
-        requires(hasStaticBasis)
-    {
-        return bufferSize(InContext{rContext});
-    }
-
-    /// @see @ref SliceableExpression
-    static constexpr std::array<typename Context::Value, Dim>
-    contextBounds() noexcept
-        requires(hasStaticBasis);
-
-    static OutContext outContext(Ref<const InContext> rInContext,
-                                 Ref<BasisMaskArena> rArena)
-        requires(hasStaticBasis);
+                          Ref<BasisMaskArena> rArena) const;
 
     /// @}
 
-    std::span<const TScalarExpression> ansatzSet() const noexcept
-        requires(!hasStaticBasis);
+    std::span<const TScalarExpression> ansatzSet() const noexcept;
 
-    std::span<const TScalarExpression> ansatzSet(unsigned axis) const noexcept
-        requires(!hasStaticBasis);
-
-    constexpr std::span<const TScalarExpression, SetSize>
-    ansatzSet() const noexcept
-        requires(hasStaticBasis);
-
-    constexpr std::span<const TScalarExpression, SetSize>
-    ansatzSet(unsigned axis) const noexcept
-        requires(hasStaticBasis);
+    std::span<const TScalarExpression> ansatzSet(unsigned axis) const noexcept;
 
     private:
     std::array<SetSpan, Dim> _sets;
@@ -624,15 +328,12 @@ class AnsatzSpaceView
 /// @ingroup fem
 template <class TScalarExpression,
           unsigned Dim,
-          std::size_t SetSize = 0ul,
           class TAllocator = std::allocator<TScalarExpression>>
 class AnsatzSpace : public ExpressionTraits<typename TScalarExpression::Value> {
     public:
     using Base = ExpressionTraits<typename TScalarExpression::Value>;
 
-    using View = AnsatzSpaceView<TScalarExpression, Dim, SetSize>;
-
-    static inline constexpr bool hasStaticBasis = View::hasStaticBasis;
+    using View = AnsatzSpaceView<TScalarExpression, Dim>;
 
     static constexpr unsigned ParametricDimension = Dim;
 
@@ -650,71 +351,34 @@ class AnsatzSpace : public ExpressionTraits<typename TScalarExpression::Value> {
 
     using OutContext = typename View::OutContext;
 
-    using AnsatzSet =
-        std::conditional_t<hasStaticBasis,
-                           std::array<TScalarExpression, SetSize>,
-                           std::vector<TScalarExpression, TAllocator>>;
+    using AnsatzSet = std::vector<TScalarExpression, TAllocator>;
 
     using Derivative =
-        AnsatzSpaceDerivative<TScalarExpression, Dim, SetSize, TAllocator>;
+        AnsatzSpaceDerivative<TScalarExpression, Dim, TAllocator>;
 
     template <template <class...> class TOtherAllocator, class TOther>
     using Rebind = AnsatzSpace<
         typename TScalarExpression::template Rebind<TOtherAllocator, TOther>,
         Dim,
-        SetSize,
         TOtherAllocator<typename TScalarExpression::
                             template Rebind<TOtherAllocator, TOther>>>;
 
     public:
-    constexpr AnsatzSpace(
-        Ref<const TAllocator> rAllocator = TAllocator()) noexcept
-        requires(hasStaticBasis);
+    AnsatzSpace(Ref<const TAllocator> rAllocator = TAllocator()) noexcept;
 
-    AnsatzSpace(Ref<const TAllocator> rAllocator = TAllocator()) noexcept
-        requires(!hasStaticBasis);
+    AnsatzSpace(AnsatzSet&& rSet);
 
-    AnsatzSpace(AnsatzSet&& rSet)
-        requires(!hasStaticBasis);
+    AnsatzSpace(const AnsatzSet& rSet);
 
-    constexpr AnsatzSpace(AnsatzSet&& rSet) noexcept
-        requires(hasStaticBasis);
+    AnsatzSpace(std::array<AnsatzSet, Dim>&& rSets);
 
-    AnsatzSpace(const AnsatzSet& rSet)
-        requires(!hasStaticBasis);
+    AnsatzSpace(AnsatzSpace&&) noexcept;
 
-    constexpr AnsatzSpace(const AnsatzSet& rSet) noexcept
-        requires(hasStaticBasis);
+    AnsatzSpace(const AnsatzSpace& rRhs);
 
-    AnsatzSpace(std::array<AnsatzSet, Dim>&& rSets)
-        requires(!hasStaticBasis);
+    AnsatzSpace& operator=(AnsatzSpace&&) noexcept;
 
-    constexpr AnsatzSpace(std::array<AnsatzSet, Dim>&& rSets) noexcept
-        requires(hasStaticBasis);
-
-    AnsatzSpace(AnsatzSpace&&) noexcept
-        requires(!hasStaticBasis);
-
-    constexpr AnsatzSpace(AnsatzSpace&&) noexcept
-        requires(hasStaticBasis);
-
-    AnsatzSpace(const AnsatzSpace& rRhs)
-        requires(!hasStaticBasis);
-
-    constexpr AnsatzSpace(const AnsatzSpace& rRhs) noexcept
-        requires(hasStaticBasis);
-
-    AnsatzSpace& operator=(AnsatzSpace&&) noexcept
-        requires(!hasStaticBasis);
-
-    constexpr AnsatzSpace& operator=(AnsatzSpace&&) noexcept
-        requires(hasStaticBasis);
-
-    AnsatzSpace& operator=(const AnsatzSpace& rRhs)
-        requires(!hasStaticBasis);
-
-    constexpr AnsatzSpace& operator=(const AnsatzSpace& rRhs) noexcept
-        requires(hasStaticBasis);
+    AnsatzSpace& operator=(const AnsatzSpace& rRhs);
 
     /// @name Common Expression Interface
     /// @{
@@ -725,120 +389,40 @@ class AnsatzSpace : public ExpressionTraits<typename TScalarExpression::Value> {
     void evaluate(ConstSpan in,
                   Span out,
                   BufferSpan buffer,
-                  Ref<const Context> rContext) const;
-
-    void evaluate(ConstSpan in,
-                  Span out,
-                  BufferSpan buffer,
                   Ref<const InContext> rInContext) const;
 
     /// @}
     /// @name Runtime Expression Interface
     /// @{
 
-    unsigned size() const noexcept
-        requires(!hasStaticBasis);
+    unsigned size() const noexcept;
 
-    unsigned bufferSize() const noexcept
-        requires(!hasStaticBasis);
+    unsigned bufferSize() const noexcept;
 
     /// @see @ref SliceableExpression
-    unsigned size(Ref<const InContext> rInContext) const noexcept
-        requires(!hasStaticBasis);
-
-    unsigned size(Ref<const Context> rContext) const noexcept
-        requires(!hasStaticBasis)
-    {
-        return this->size(InContext{rContext});
-    }
+    unsigned size(Ref<const InContext> rInContext) const noexcept;
 
     /// @see @ref SliceableExpression
-    unsigned bufferSize(Ref<const InContext> rInContext) const noexcept
-        requires(!hasStaticBasis);
-
-    unsigned bufferSize(Ref<const Context> rContext) const noexcept
-        requires(!hasStaticBasis)
-    {
-        return this->bufferSize(InContext{rContext});
-    }
+    unsigned bufferSize(Ref<const InContext> rInContext) const noexcept;
 
     /// @see @ref SliceableExpression
-    std::array<typename Context::Value, Dim> contextBounds() const noexcept
-        requires(!hasStaticBasis);
+    std::array<typename Context::Value, Dim> contextBounds() const noexcept;
 
     OutContext outContext(Ref<const InContext> rInContext,
-                          Ref<BasisMaskArena> rArena) const
-        requires(!hasStaticBasis);
-
-    /// @}
-    /// @name Static Expression Interface
-    /// @{
-
-    constexpr static unsigned size() noexcept
-        requires(hasStaticBasis);
-
-    constexpr static unsigned bufferSize() noexcept
-        requires(hasStaticBasis);
-
-    /// @see @ref SliceableExpression
-    static unsigned size(Ref<const InContext> rInContext) noexcept
-        requires(hasStaticBasis);
-
-    static unsigned size(Ref<const Context> rContext) noexcept
-        requires(hasStaticBasis)
-    {
-        return size(InContext{rContext});
-    }
-
-    /// @see @ref SliceableExpression
-    static unsigned bufferSize(Ref<const InContext> rInContext) noexcept
-        requires(hasStaticBasis);
-
-    static unsigned bufferSize(Ref<const Context> rContext) noexcept
-        requires(hasStaticBasis)
-    {
-        return bufferSize(InContext{rContext});
-    }
-
-    /// @see @ref SliceableExpression
-    static constexpr std::array<typename Context::Value, Dim>
-    contextBounds() noexcept
-        requires(hasStaticBasis);
-
-    static OutContext outContext(Ref<const InContext> rInContext,
-                                 Ref<BasisMaskArena> rArena)
-        requires(hasStaticBasis);
+                          Ref<BasisMaskArena> rArena) const;
 
     /// @}
 
-    Derivative makeDerivative() const
-        requires(!hasStaticBasis);
+    Derivative makeDerivative() const;
 
-    constexpr Derivative makeDerivative() const noexcept
-        requires(hasStaticBasis);
+    std::span<const TScalarExpression> ansatzSet() const noexcept;
 
-    std::span<const TScalarExpression> ansatzSet() const noexcept
-        requires(!hasStaticBasis);
-
-    std::span<const TScalarExpression> ansatzSet(unsigned axis) const noexcept
-        requires(!hasStaticBasis);
-
-    constexpr std::span<const TScalarExpression, SetSize>
-    ansatzSet() const noexcept
-        requires(hasStaticBasis);
-
-    constexpr std::span<const TScalarExpression, SetSize>
-    ansatzSet(unsigned axis) const noexcept
-        requires(hasStaticBasis);
+    std::span<const TScalarExpression> ansatzSet(unsigned axis) const noexcept;
 
     /// @brief Allocator used by the per-axis function sets.
     TAllocator get_allocator() const noexcept;
 
-    View makeView() const noexcept
-        requires(!hasStaticBasis);
-
-    constexpr View makeView() const noexcept
-        requires(hasStaticBasis);
+    View makeView() const noexcept;
 
     /// @name Serialization
     /// @{
@@ -859,7 +443,7 @@ class AnsatzSpace : public ExpressionTraits<typename TScalarExpression::Value> {
     /// @}
 
     private:
-    friend class AnsatzSpaceDerivative<TScalarExpression, Dim, SetSize>;
+    friend class AnsatzSpaceDerivative<TScalarExpression, Dim>;
 
     std::array<AnsatzSet, Dim> _sets;
 }; // class AnsatzSpace
@@ -870,35 +454,25 @@ class AnsatzSpace : public ExpressionTraits<typename TScalarExpression::Value> {
 
 namespace cie::fem::io {
 
-template <class TScalarExpression,
-          unsigned Dimension,
-          std::size_t SetSize,
-          class TAllocator>
+template <class TScalarExpression, unsigned Dimension, class TAllocator>
 struct io::GraphML::Serializer<
-    maths::AnsatzSpace<TScalarExpression, Dimension, SetSize, TAllocator>> {
-    using Value =
-        maths::AnsatzSpace<TScalarExpression, Dimension, SetSize, TAllocator>;
+    maths::AnsatzSpace<TScalarExpression, Dimension, TAllocator>> {
+    using Value = maths::AnsatzSpace<TScalarExpression, Dimension, TAllocator>;
 
     void header(Ref<XMLElement> rElement);
 
     void operator()(
         Ref<XMLElement> rElement,
-        Ref<const maths::
-                AnsatzSpace<TScalarExpression, Dimension, SetSize, TAllocator>>
+        Ref<const maths::AnsatzSpace<TScalarExpression, Dimension, TAllocator>>
             rInstance);
 }; // struct GraphML::Serializer<AnsatzSpace>
 
-template <class TScalarExpression,
-          unsigned Dimension,
-          std::size_t SetSize,
-          class TAllocator>
+template <class TScalarExpression, unsigned Dimension, class TAllocator>
 struct io::GraphML::Deserializer<
-    maths::AnsatzSpace<TScalarExpression, Dimension, SetSize, TAllocator>>
+    maths::AnsatzSpace<TScalarExpression, Dimension, TAllocator>>
     : public io::GraphML::DeserializerBase<
-          maths::
-              AnsatzSpace<TScalarExpression, Dimension, SetSize, TAllocator>> {
-    using Value =
-        maths::AnsatzSpace<TScalarExpression, Dimension, SetSize, TAllocator>;
+          maths::AnsatzSpace<TScalarExpression, Dimension, TAllocator>> {
+    using Value = maths::AnsatzSpace<TScalarExpression, Dimension, TAllocator>;
 
     using io::GraphML::DeserializerBase<Value>::DeserializerBase;
 

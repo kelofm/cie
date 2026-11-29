@@ -61,11 +61,7 @@ class DirichletPenaltyIntegrand
 
     using Context = TAnsatzSpace::Context;
 
-    static inline constexpr bool isStatic =
-        (maths::StaticExpression<TDirichlet> &&
-         maths::StaticExpression<TAnsatzSpace> &&
-         maths::StaticExpression<TEmbedding> &&
-         maths::StaticExpression<CellInverseTransform>);
+    using InContext = TAnsatzSpace::InContext;
 
     template <template <class...> class TOtherAllocator, class TOther>
     using Rebind = DirichletPenaltyIntegrand<
@@ -93,15 +89,15 @@ class DirichletPenaltyIntegrand
     void evaluate(ConstSpan in,
                   Span out,
                   BufferSpan buffer,
-                  Ref<const Context> rContext) const;
+                  Ref<const InContext> rInContext) const;
 
     unsigned size() const noexcept;
 
     unsigned bufferSize() const noexcept;
 
-    unsigned size(Ref<const Context> rContext) const noexcept;
+    unsigned size(Ref<const InContext> rInContext) const noexcept;
 
-    unsigned bufferSize(Ref<const Context> rContext) const noexcept;
+    unsigned bufferSize(Ref<const InContext> rInContext) const noexcept;
 
     std::array<typename Context::Value, ParametricDimension>
     contextBounds() const noexcept;

@@ -65,67 +65,26 @@ class ScaledMultiMaterialIntegrand
     /// @name Runtime Expression Interface
     /// @{
 
-    unsigned size() const noexcept
-        requires(!maths::StaticExpression<TIntegrand>);
+    unsigned size() const noexcept;
 
-    unsigned bufferSize() const noexcept
-        requires(!maths::StaticExpression<TIntegrand>);
+    unsigned bufferSize() const noexcept;
 
     /// @see @ref SliceableExpression
-    unsigned size(Ref<const Context> rContext) const noexcept
-        requires(!maths::StaticExpression<TIntegrand>);
+    unsigned size(Ref<const Context> rContext) const noexcept;
 
-    unsigned size(Ref<const InContext> rInContext) const noexcept
-        requires(!maths::StaticExpression<TIntegrand>);
+    unsigned size(Ref<const InContext> rInContext) const noexcept;
 
     /// @see @ref SliceableExpression
-    unsigned bufferSize(Ref<const Context> rContext) const noexcept
-        requires(!maths::StaticExpression<TIntegrand>);
+    unsigned bufferSize(Ref<const Context> rContext) const noexcept;
 
-    unsigned bufferSize(Ref<const InContext> rInContext) const noexcept
-        requires(!maths::StaticExpression<TIntegrand>);
+    unsigned bufferSize(Ref<const InContext> rInContext) const noexcept;
 
     /// @see @ref SliceableExpression
     std::array<typename Context::Value, ParametricDimension>
-    contextBounds() const noexcept
-        requires(!maths::StaticExpression<TIntegrand>);
+    contextBounds() const noexcept;
 
     OutContext outContext(Ref<const InContext> rInContext,
-                          Ref<maths::BasisMaskArena> rArena) const
-        requires(!maths::StaticExpression<TIntegrand>);
-
-    /// @}
-    /// @name Static Expression Interface
-    /// @{
-
-    static constexpr unsigned size() noexcept
-        requires maths::StaticExpression<TIntegrand>;
-
-    static constexpr unsigned bufferSize() noexcept
-        requires maths::StaticExpression<TIntegrand>;
-
-    /// @see @ref SliceableExpression
-    static unsigned size(Ref<const Context> rContext) noexcept
-        requires maths::StaticExpression<TIntegrand>;
-
-    static unsigned size(Ref<const InContext> rInContext) noexcept
-        requires maths::StaticExpression<TIntegrand>;
-
-    /// @see @ref SliceableExpression
-    static unsigned bufferSize(Ref<const Context> rContext) noexcept
-        requires maths::StaticExpression<TIntegrand>;
-
-    static unsigned bufferSize(Ref<const InContext> rInContext) noexcept
-        requires maths::StaticExpression<TIntegrand>;
-
-    /// @see @ref SliceableExpression
-    static constexpr std::array<typename Context::Value, ParametricDimension>
-    contextBounds() noexcept
-        requires(maths::StaticExpression<TIntegrand>);
-
-    static OutContext outContext(Ref<const InContext> rInContext,
-                                 Ref<maths::BasisMaskArena> rArena)
-        requires maths::StaticExpression<TIntegrand>;
+                          Ref<maths::BasisMaskArena> rArena) const;
 
     /// @}
     /// @name Serialization

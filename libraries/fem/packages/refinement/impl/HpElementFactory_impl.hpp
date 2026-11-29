@@ -49,8 +49,6 @@ HpElementFactory<Dim, TReferenceAnsatz, TSpatialTransform, TIndex>::
     : _pSpace(&rSpace)
     , _pReferenceAnsatz(&rReferenceAnsatz)
     , _baseCorners(baseCorners) {
-    static_assert(!TReferenceAnsatz::hasStaticBasis,
-                  "HpElementFactory requires a dynamically sized ansatz space");
     CIE_CHECK(
             _pSpace->tree().baseCellCount() <= _baseCorners.size(),
             std::format(

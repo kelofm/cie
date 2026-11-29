@@ -190,16 +190,16 @@ CIE_TEST_CASE("IntegrandProcessor tiled slice assembly",
         CIE_TEST_CHECK(accumulatedMatrix[iComponent] ==
                        Approx(expectedMatrixContribution[iComponent]));
 
-    using StaticBasis = maths::Polynomial<double, 1>;
-    using StaticIntegrand = maths::AnsatzSpaceView<StaticBasis, 1, 3>;
-    const std::array<StaticBasis, 3> staticBasisFunctions{
-        StaticBasis(StaticBasis::Coefficients{1.0, 0.0}),
-        StaticBasis(StaticBasis::Coefficients{0.5, 0.5}),
-        StaticBasis(StaticBasis::Coefficients{2.0, 0.0})};
-    const auto staticIntegrandFactory =
-        [&staticBasisFunctions](Ref<const ActiveTestCell>) {
-            return StaticIntegrand(
-                std::span<const StaticBasis, 3>(staticBasisFunctions));
+    using ViewBasis = maths::Polynomial<double, 1>;
+    using ViewIntegrand = maths::AnsatzSpaceView<ViewBasis, 1>;
+    const std::array<ViewBasis, 3> viewBasisFunctions{
+        ViewBasis(ViewBasis::Coefficients{1.0, 0.0}),
+        ViewBasis(ViewBasis::Coefficients{0.5, 0.5}),
+        ViewBasis(ViewBasis::Coefficients{2.0, 0.0})};
+    const auto viewIntegrandFactory =
+        [&viewBasisFunctions](Ref<const ActiveTestCell>) {
+            return ViewIntegrand(
+                std::span<const ViewBasis, 3>(viewBasisFunctions));
         };
     std::vector<std::vector<double>> parallelBatches;
     const auto parallelSink =
@@ -210,12 +210,12 @@ CIE_TEST_CASE("IntegrandProcessor tiled slice assembly",
     const std::array<ActiveTestCell, 2> parallelCells{
         cells.front(), ActiveTestCell(VertexID(8u), activeContext)};
     mp::ThreadPoolBase threads(2);
-    ParallelIntegrandProcessor<1, StaticIntegrand> parallelProcessor(threads);
-    const IntegrandProcessor<1, StaticIntegrand>::Properties parallelProperties{
+    ParallelIntegrandProcessor<1, ViewIntegrand> parallelProcessor(threads);
+    const IntegrandProcessor<1, ViewIntegrand>::Properties parallelProperties{
         .integrandBatchSize = 1ul, .verbosity = 0u};
     parallelProcessor.process(std::span<const ActiveTestCell>(parallelCells),
                               quadratureRuleFactory,
-                              staticIntegrandFactory,
+                              viewIntegrandFactory,
                               parallelSink,
                               parallelProperties);
     CIE_TEST_REQUIRE(parallelBatches.size() == 4ul);

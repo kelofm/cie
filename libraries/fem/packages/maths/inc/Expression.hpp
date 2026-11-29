@@ -7,7 +7,6 @@
 #include "packages/compile_time/packages/concepts/inc/basic_concepts.hpp"
 #include "packages/io/inc/Traits.hpp"
 #include "packages/maths/inc/BasisMask.hpp"
-#include "packages/types/inc/Dummy.hpp"
 
 // --- STL Includes ---
 #include <array>       // array
@@ -145,6 +144,8 @@ concept SliceableExpression =
 ///          time. If the expression is also @ref SliceableExpression "sliceable", it must expose
 ///          static queries for its sliced size and sliced buffer size. Those queries take a
 ///          @ref BasisMask and are therefore only evaluated at runtime.
+///          Ansatz-space-based expressions are always dynamically sized; only spatial
+///          transformations (and their derivatives) are expected to satisfy this concept.
 /// @ingroup fem
 template <class T>
 concept StaticExpression =
@@ -161,54 +162,6 @@ concept StaticExpression =
                 std::declval<typename std::remove_cvref_t<T>::InContext>())
         } -> std::same_as<unsigned>;
     }); // concept StaticExpression
-
-/// @brief Utility class allowing the static query of @ref "Expression" expression sizes.
-/// @details The functions of this class return meaningful sizes only if @p T satisfies
-///          @ref StaticExpression, otherwise @p 0 sizes are returned. This is useful for
-///          making parts of the code cleaner that combine static and non-static implementations
-///          within the same body.
-/// @ingroup fem
-template <class T> struct StaticExpressionSize {
-    private:
-    template <class TT> struct ContextOrDefault {
-        using Value = Dummy;
-    }; // struct ContextOrDefault
-
-    template <SliceableExpression TT> struct ContextOrDefault<TT> {
-        using Value = typename TT::InContext;
-    }; // struct ContextOrDefault<SliceableExpression>
-
-    public:
-    static constexpr unsigned size() noexcept {
-        if constexpr (StaticExpression<T>)
-            return T::size();
-        else
-            return 0u;
-    }
-
-    static constexpr unsigned bufferSize() noexcept {
-        if constexpr (StaticExpression<T>)
-            return T::bufferSize();
-        else
-            return 0u;
-    }
-
-    static constexpr unsigned
-    size(Ref<const typename ContextOrDefault<T>::Value> rContext) noexcept {
-        if constexpr (StaticExpression<T>)
-            return T::size(rContext);
-        else
-            return 0u;
-    }
-
-    static constexpr unsigned bufferSize(
-        Ref<const typename ContextOrDefault<T>::Value> rContext) noexcept {
-        if constexpr (StaticExpression<T>)
-            return T::bufferSize(rContext);
-        else
-            return 0u;
-    }
-};
 
 /// @brief Static interface for the derivatives of spatial transformations between different spaces of identical dimensions.
 /// @details On top of the requirements defined by @ref cie::fem::maths::Expression "Expression", @p JacobianExpression
