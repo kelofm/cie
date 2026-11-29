@@ -1,5 +1,8 @@
 #pragma once
 
+// --- STL Includes ---
+#include <array>
+
 // --- FEM Includes ---
 #include "packages/maths/inc/Expression.hpp"
 
@@ -24,8 +27,6 @@ class LinearIsotropicStiffnessIntegrand
 
     using Jacobian = typename TTransform::Derivative;
 
-    using JacobianInverse = typename TTransform::Inverse::Derivative;
-
     using Context = typename TAnsatzDerivatives::Context;
 
     using InContext = std::array<Context, 2>;
@@ -43,14 +44,12 @@ class LinearIsotropicStiffnessIntegrand
     LinearIsotropicStiffnessIntegrand(
         const Value modulus,
         RightRef<TAnsatzDerivatives> rAnsatzDerivatives,
-        RightRef<Jacobian> rJacobian,
-        RightRef<JacobianInverse> rJacobianInverse) noexcept;
+        RightRef<Jacobian> rJacobian) noexcept;
 
     LinearIsotropicStiffnessIntegrand(
         const Value modulus,
         Ref<const TAnsatzDerivatives> rAnsatzDerivatives,
-        Ref<const Jacobian> rJacobian,
-        Ref<const JacobianInverse> rJacobianInverse);
+        Ref<const Jacobian> rJacobian);
 
     /// @name Common Expression Interface
     /// @{
@@ -115,11 +114,14 @@ class LinearIsotropicStiffnessIntegrand
     /// @}
 
     private:
+    static std::array<Value, ParametricDimension * ParametricDimension>
+    invertJacobian(
+        const std::array<Value, ParametricDimension * ParametricDimension>&
+            rJacobian) noexcept;
+
     TAnsatzDerivatives _ansatzDerivatives;
 
     Jacobian _jacobian;
-
-    JacobianInverse _jacobianInverse;
 
     Value _modulus;
 }; // class LinearIsotropicStiffnessIntegrand

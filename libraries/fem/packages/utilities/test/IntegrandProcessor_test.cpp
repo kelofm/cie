@@ -311,10 +311,7 @@ CIE_TEST_CASE("SYCLIntegrandProcessor dynamically sized integrands",
     const auto integrandFactory =
         [&](Ref<const ActiveTestCell2D>) -> Integrand {
         return Integrand(
-            Base(10.0,
-                 makeAnsatzDerivatives(),
-                 Transform().makeDerivative(),
-                 Transform().makeInverse().makeDerivative()),
+            Base(10.0, makeAnsatzDerivatives(), Transform().makeDerivative()),
             std::span<const std::pair<Scalar, Scalar>, 1>(materialMap));
     };
 

@@ -7,8 +7,12 @@
 #include "packages/maths/inc/Polynomial.hpp"
 #include "packages/maths/inc/AnsatzSpace.hpp"
 #include "packages/maths/inc/IdentityTransform.hpp"
+#include "packages/maths/inc/PerspectiveTransform.hpp"
 #include "packages/integrands/inc/LinearIsotropicStiffnessIntegrand.hpp"
 #include "packages/integrands/inc/ScaledMultiMaterialIntegrand.hpp"
+
+// --- External Includes ---
+#include "Eigen/LU"
 
 namespace cie::fem {
 
@@ -32,10 +36,7 @@ CIE_TEST_CASE("LinearIsotropicStiffnessIntegrand", "[integrands]") {
     // Construct the integrand.
     constexpr Scalar modulus = 10.0;
     LinearIsotropicStiffnessIntegrand<Ansatz::Derivative, Transform> integrand(
-        modulus,
-        *pAnsatzDerivatives,
-        Transform().makeDerivative(),
-        Transform().makeInverse().makeDerivative());
+        modulus, *pAnsatzDerivatives, Transform().makeDerivative());
     CIE_TEST_REQUIRE(integrand.size() == 16);
     static_assert(maths::SliceableExpression<decltype(integrand)>);
 
@@ -224,6 +225,74 @@ CIE_TEST_CASE("LinearIsotropicStiffnessIntegrand", "[integrands]") {
     } // for rSamplePoint, rReferences in references
 }
 
+CIE_TEST_CASE("LinearIsotropicStiffnessIntegrand - non-affine mapping",
+              "[integrands]") {
+    CIE_TEST_CASE_INIT("LinearIsotropicStiffnessIntegrand - non-affine mapping")
+    using Scalar = double;
+    constexpr unsigned Dimension = 2u;
+    constexpr unsigned AnsatzCount = 4u;
+
+    using Basis = maths::Polynomial<Scalar, 1>;
+    using Ansatz = maths::AnsatzSpace<Basis, Dimension>;
+    using Transform = maths::PerspectiveTransform<Scalar, Dimension>;
+
+    const auto pAnsatzSpace = std::make_shared<Ansatz>(
+        Ansatz::AnsatzSet{Basis({0.5, 0.5}), Basis({0.5, -0.5})});
+    const auto pAnsatzDerivatives =
+        std::make_shared<Ansatz::Derivative>(pAnsatzSpace->makeDerivative());
+
+    const std::array<typename Transform::Point, 4> mappedCorners{
+        typename Transform::Point{1.0, 1.0},
+        typename Transform::Point{3.0, 3.0},
+        typename Transform::Point{0.0, 1.0},
+        typename Transform::Point{3.0, 4.0}};
+    const Transform transform(mappedCorners);
+    constexpr Scalar modulus = 3.0;
+    LinearIsotropicStiffnessIntegrand<Ansatz::Derivative, Transform> integrand(
+        modulus, *pAnsatzDerivatives, transform.makeDerivative());
+
+    const StaticArray<Scalar, Dimension> point{0.23, -0.37};
+    std::vector<Scalar> result(integrand.size());
+    std::vector<Scalar> buffer(integrand.bufferSize());
+    integrand.evaluate(point, result, buffer);
+
+    // Independent reference: evaluate J at the reference quadrature point,
+    // then form J^{-1} J^{-T} and contract the reference-space gradients.
+    const auto jacobianExpression = transform.makeDerivative();
+    std::array<Scalar, Dimension * Dimension> jacobian{};
+    std::array<Scalar, Transform::Derivative::bufferSize()> jacobianBuffer{};
+    jacobianExpression.evaluate(point, jacobian, jacobianBuffer);
+    const Eigen::Map<
+        const Eigen::Matrix<Scalar, Dimension, Dimension, Eigen::RowMajor>>
+        jacobianMatrix(jacobian.data());
+    const Eigen::Matrix<Scalar, Dimension, Dimension> inverse =
+        jacobianMatrix.inverse();
+    const Eigen::Matrix<Scalar, Dimension, Dimension> metric =
+        inverse * inverse.transpose();
+    const Scalar determinant = std::abs(jacobianMatrix.determinant());
+
+    std::vector<Scalar> referenceDerivatives(pAnsatzDerivatives->size());
+    std::vector<Scalar> ansatzBuffer(pAnsatzDerivatives->bufferSize());
+    pAnsatzDerivatives->evaluate(point, referenceDerivatives, ansatzBuffer);
+
+    for (unsigned iRow = 0u; iRow < AnsatzCount; ++iRow) {
+        for (unsigned iColumn = 0u; iColumn < AnsatzCount; ++iColumn) {
+            Scalar referenceValue = 0;
+            for (unsigned i = 0u; i < Dimension; ++i) {
+                for (unsigned j = 0u; j < Dimension; ++j) {
+                    referenceValue +=
+                        referenceDerivatives[i * AnsatzCount + iRow] *
+                        metric(i, j) *
+                        referenceDerivatives[j * AnsatzCount + iColumn];
+                }
+            }
+            CIE_TEST_CHECK(
+                result[iRow * AnsatzCount + iColumn] ==
+                Approx(modulus * determinant * referenceValue).margin(1e-12));
+        }
+    }
+}
+
 CIE_TEST_CASE("LinearIsotropicStiffnessIntegrand - tracked allocator",
               "[integrands]") {
     CIE_TEST_CASE_INIT("LinearIsotropicStiffnessIntegrand - tracked allocator")
@@ -276,10 +345,7 @@ CIE_TEST_CASE("LinearIsotropicStiffnessIntegrand - tracked allocator",
     // Construct the integrand.
     constexpr Scalar modulus = 10.0;
     LinearIsotropicStiffnessIntegrand<Ansatz::Derivative, Transform> integrand(
-        modulus,
-        ansatzDerivatives,
-        Transform().makeDerivative(),
-        Transform().makeInverse().makeDerivative());
+        modulus, ansatzDerivatives, Transform().makeDerivative());
     static_assert(maths::SliceableExpression<decltype(integrand)>);
     CIE_TEST_REQUIRE(integrand.size() == 16);
 

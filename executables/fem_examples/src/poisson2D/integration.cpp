@@ -126,8 +126,7 @@ void integrateStiffness(
                         IntegrandBase(
                             rCell.diffusivity(),
                             rMesh.data().ansatzDerivative(rCell.ansatzID()),
-                            rCell.makeJacobian(),
-                            rCell.makeJacobianInverse()),
+                            rCell.makeJacobian()),
                         domainData);};
 
             const auto integralSink = [&lhs, &rAssembler, &rThreads, &rMesh] (std::span<const VertexID> cellIDs, std::span<const Scalar> results) {
