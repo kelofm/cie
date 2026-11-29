@@ -137,7 +137,7 @@ public:
     /// @brief Identity transform by default
     ProjectiveTransform() noexcept;
 
-    /** @brief Projective transformation from @f$ 2 \cdot D @f$ transformed points.
+    /** @brief Projective transformation from @f$ 2^D @f$ transformed points.
      *
      *  @details The transformation is characterized by how it deforms a cube
      *           defined on @f$ [-1,1]^D @f$.
@@ -194,11 +194,11 @@ private:
     Ref<TransformationMatrix> getTransformationMatrix() noexcept;
 
     /// @brief Compute the transformation matrix from the homogeneous representation of transformed points.
-    /// @param[in] pTransformedBegin Ptr to the first component of the homogenized transformed points.
+    /// @param transformed Transformed vertices of the reference cube in the order documented
+    ///        in the constructor.
     /// @param[out] rMatrix Transformation matrix to write to.
-    /// @warning @a pTransformedBegin is mutated during construction.
     static void computeTransformationMatrix(
-        Ptr<TValue> pTransformedBegin,
+        std::span<const Point> transformed,
         Ref<TransformationMatrix> rMatrix);
 
 private:

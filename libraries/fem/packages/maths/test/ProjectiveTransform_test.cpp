@@ -12,7 +12,7 @@
 namespace cie::fem::maths {
 
 
-CIE_TEST_CASE("ProjectiveTransform", "[maths][!mayfail]") {
+CIE_TEST_CASE("ProjectiveTransform", "[maths]") {
     CIE_TEST_CASE_INIT("ProjectiveTransform")
 
     {
@@ -82,7 +82,7 @@ CIE_TEST_CASE("ProjectiveTransform", "[maths][!mayfail]") {
                 {outputDelta.data() + 2, outputDelta.data() + 4},
                 buffer);
 
-            // @todo incorrect derivative (impl does what it should, the derivation is wrong)
+            // Compare the analytic Jacobian with a central-difference reference.
             const Eigen::Matrix<double,2,2> reference = ((outputDelta - outputBase) / delta);
             for (unsigned i_row=0; i_row<2; ++i_row) {
                 for (unsigned i_column=0; i_column<2; ++i_column) {

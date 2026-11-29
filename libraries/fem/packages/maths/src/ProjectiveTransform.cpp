@@ -1,19 +1,18 @@
 // --- External Includes ---
 #include "Eigen/LU"
+#include "Eigen/SVD"
 
 // --- FEM Includes ---
 #include "packages/maths/inc/ProjectiveTransform.hpp"
 #include "packages/utilities/inc/template_macros.hpp"
 
 // --- Utility Includes ---
-#include "packages/stl_extension/inc/StaticArray.hpp"
-#include "packages/stl_extension/inc/state_iterator.hpp"
 #include "packages/macros/inc/checks.hpp"
 #include "packages/exceptions/inc/exception.hpp"
 #include "packages/macros/inc/exceptions.hpp"
 
 // --- STL Includes ---
-#include <optional>
+#include <array>
 
 
 namespace cie::fem::maths {
@@ -22,30 +21,11 @@ namespace cie::fem::maths {
 template <concepts::Numeric TValue, unsigned Dimension>
 ProjectiveTransform<TValue,Dimension>::ProjectiveTransform(std::span<const Point> transformed)
     : ProjectiveTransform() {
-        CIE_OUT_OF_RANGE_CHECK(transformed.size() == Dimension * Dimension)
+        CIE_OUT_OF_RANGE_CHECK(transformed.size() == (Size(1) << Dimension))
 
         CIE_BEGIN_EXCEPTION_TRACING
-            // Assemble RHS
-            auto itTransformedBegin = transformed.begin();
-            const auto itTransformedEnd = transformed.end();
-            StaticArray<TValue,Dimension*Dimension*(Dimension+1)> homogeneousPoints;
-
-            // Copy transformed components to the first {{Dimension}} rows
-            for (Size iPoint=0 ; itTransformedBegin!=itTransformedEnd; itTransformedBegin++, iPoint++) {
-                CIE_OUT_OF_RANGE_CHECK(Dimension <= itTransformedBegin->size())
-                const auto iComponentBegin = iPoint * (Dimension + 1);
-                for (Size iComponent=0; iComponent<Dimension; iComponent++) {
-                    // This array will be interpreted as an eigen matrix, which
-                    // stores its data columnwise by default, so the order of the
-                    // components must follow that.
-                    homogeneousPoints[iComponentBegin + iComponent] = itTransformedBegin->at(iComponent);
-                } // for component in point
-                homogeneousPoints[iComponentBegin + Dimension] = 1; // <== last row contains homogeneous components
-            } // for point in transformedPoints
-
-            // Solve for transformation matrix components
             this->computeTransformationMatrix(
-                homogeneousPoints.data(),
+                transformed,
                 this->getTransformationMatrix());
         CIE_END_EXCEPTION_TRACING
 }
@@ -71,129 +51,81 @@ ProjectiveTransformDerivative<TValue,Dimension>::ProjectiveTransformDerivative(R
 {
 }
 
-
 namespace detail {
 
 
-template <class TValue, unsigned Dimension>
-class ProjectiveCoefficients {
-public:
-    using Matrix = typename Kernel<Dimension,TValue>::dense::template static_matrix<Dimension+1,Dimension+1>;
-
-public:
-    ProjectiveCoefficients()
-        : _matrix() {
-            CIE_BEGIN_EXCEPTION_TRACING
-                /// @todo Implement for higher dimensions (currently 2D only).
-                StaticArray<TValue,2> states {-1, 1};
-                auto permutation = utils::makeInternalStateIterator(states, Dimension);
-
-                for (unsigned iPoint=0; iPoint<Dimension+1; iPoint++, ++permutation) {
-                    for (unsigned iComponent=0; iComponent<Dimension; iComponent++) {
-                        _matrix(iComponent, iPoint) = *(*permutation)[iComponent];
-                    }
-                    _matrix(Dimension, iPoint) = 1;
-                }
-
-                // Right hand side == [1]^(D+1)
-                Eigen::Matrix<TValue,Dimension+1,1> rhs;
-                for (unsigned iDim=0; iDim<Dimension; ++iDim) {
-                    rhs(iDim, 0) = *(*permutation)[iDim];
-                }
-                rhs(Dimension, 0) = 1;
-
-                // Solve for column coefficients and scale the columns
-                Eigen::Matrix<TValue,Dimension+1,1> columnCoefficients = _matrix.wrapped().fullPivLu().solve(rhs);
-                for (unsigned iRow=0; iRow<Dimension+1; ++iRow) {
-                    for (unsigned iColumn=0; iColumn<Dimension+1; ++iColumn) {
-                        _matrix(iRow, iColumn) *= columnCoefficients(iColumn, 0);
-                    }
-                }
-
-                // Invert the result
-                this->_matrix.wrapped() = this->_matrix.wrapped().inverse().eval();
-            CIE_END_EXCEPTION_TRACING
-    }
-
-    Ref<const Matrix> get() const noexcept {
-        return this->_matrix;
-    }
-
-private:
-    Matrix _matrix;
-}; // class ProjectiveCoefficients
-
-
-template <class TValue, unsigned Dimension>
-class ProjectiveCoefficientsSingleton {
-public:
-    static Ref<const ProjectiveCoefficients<TValue,Dimension>> get() noexcept {
-        if (!_object.has_value()) {
-            _object.emplace();
-        }
-        return _object.value();
-    }
-
-    static void clear() noexcept {
-        _object.reset();
-    }
-
-private:
-    static std::optional<ProjectiveCoefficients<TValue,Dimension>> _object;
-}; // class ProjectiveCoefficientsSingleton
-
-
-template <class TValue, unsigned Dimension>
-std::optional<ProjectiveCoefficients<TValue,Dimension>>
-ProjectiveCoefficientsSingleton<TValue,Dimension>::_object;
-
-
-//template <class TValue, unsigned Dimension>
-//struct ComputeProjectiveMatrix
-//{
-//    static void compute(Ptr<TValue>, Ref<typename ProjectiveTransform<TValue,Dimension>::TransformationMatrix>)
-//    {
-//        throw NotImplementedException("","");
-//    }
-//};
-
-
-//template <class TValue>
-//struct ComputeProjectiveMatrix<TValue,2>
+/// @brief Direct linear transform (DLT) computing the homogeneous matrix of a
+///        perspective projection from @f$ 2^D @f$ point correspondences.
 template <class TValue, unsigned Dimension>
 struct ComputeProjectiveMatrix {
+    using Point = typename ProjectiveTransform<TValue,Dimension>::Point;
+
+    using TransformationMatrix =
+        typename ProjectiveTransform<TValue,Dimension>::TransformationMatrix;
+
     static void compute(
-        Ptr<TValue> pTransformedBegin,
-        Ref<typename ProjectiveTransform<TValue,Dimension>::TransformationMatrix> rMatrix) {
+        std::span<const Point> transformed,
+        Ref<TransformationMatrix> rMatrix) {
             CIE_BEGIN_EXCEPTION_TRACING
-                //constexpr unsigned Dimension = 2;
-                Eigen::Map<Eigen::Matrix<TValue,Dimension+1,Dimension+1>> homogeneousPoints(pTransformedBegin);
-                Eigen::Map<const Eigen::Matrix<TValue,Dimension+1,1>> rhs(pTransformedBegin + (Dimension + 1) * (Dimension + 1));
+                constexpr Size pointCount = Size(1) << Dimension;
+                constexpr Size unknownCount =
+                    (Dimension + 1) * (Dimension + 1);
+                constexpr Size equationCount = Dimension * pointCount;
 
-                Eigen::FullPivLU<Eigen::Matrix<TValue,Dimension+1,Dimension+1>> solver;
-                solver.compute(homogeneousPoints);
+                using EquationMatrix =
+                    Eigen::Matrix<TValue, equationCount, unknownCount>;
+                EquationMatrix equations = EquationMatrix::Zero();
 
-                if (!solver.isInvertible()) {
-                    CIE_THROW(
-                        Exception,
-                        "Singular input for projective transform.\n"
-                        << "LHS:\n" << homogeneousPoints << "\n"
-                        << "RHS:\n" << rhs)
-                }
+                // Each point correspondence x -> y yields D linear equations
+                // for the homogeneous matrix T:
+                //
+                //     y_i (T_D . x) - (T_i . x) = 0
+                //
+                // where T_i denotes the i-th row of T and x is the reference
+                // point in homogeneous coordinates.
+                for (Size iPoint=0; iPoint<pointCount; ++iPoint) {
+                    std::array<TValue,Dimension+1> reference;
+                    for (Size iDimension=0; iDimension<Dimension; ++iDimension)
+                        reference[iDimension] =
+                            ((iPoint >> iDimension) & 1u)
+                                ? static_cast<TValue>(1)
+                                : static_cast<TValue>(-1);
+                    reference[Dimension] = static_cast<TValue>(1);
 
-                const Eigen::Matrix<TValue,Dimension+1,1> homogeneousSolution = solver.solve(rhs);
+                    for (Size iComponent=0; iComponent<Dimension; ++iComponent) {
+                        const Size iEquation = iPoint * Dimension + iComponent;
+                        const TValue transformedComponent =
+                            transformed[iPoint][iComponent];
 
-                for (unsigned iPoint=0; iPoint<Dimension+1; iPoint++) {
-                    const TValue scale = homogeneousSolution[iPoint];
-                    for (unsigned iComponent=0; iComponent<Dimension+1; iComponent++) {
-                        homogeneousPoints(iComponent, iPoint) *= scale;
-                    }
-                }
+                        for (Size iDimension=0; iDimension<=Dimension; ++iDimension) {
+                            // Denominator row contribution.
+                            equations(iEquation,
+                                      Dimension * (Dimension + 1) + iDimension) +=
+                                transformedComponent * reference[iDimension];
 
-                rMatrix.wrapped().noalias() = homogeneousPoints * detail::ProjectiveCoefficientsSingleton<TValue,Dimension>::get().get().wrapped();
+                            // Numerator row contribution.
+                            equations(
+                                iEquation,
+                                iComponent * (Dimension + 1) + iDimension) -=
+                                reference[iDimension];
+                        } // for iDimension in range(Dimension+1)
+                    } // for iComponent in range(Dimension)
+                } // for iPoint in range(pointCount)
+
+                // The homogeneous matrix is the right singular vector belonging
+                // to the smallest singular value of the equation system.
+                Eigen::JacobiSVD<EquationMatrix> svd(
+                    equations,
+                    Eigen::ComputeFullV);
+                const auto solution = svd.matrixV().col(unknownCount - 1);
+
+                for (Size iRow=0; iRow<=Dimension; ++iRow)
+                    for (Size iColumn=0; iColumn<=Dimension; ++iColumn)
+                        rMatrix(iRow, iColumn) =
+                            solution[iRow * (Dimension + 1) + iColumn];
             CIE_END_EXCEPTION_TRACING
     }
-};
+}; // struct ComputeProjectiveMatrix
 
 
 } // namespace detail
@@ -216,10 +148,12 @@ ProjectiveTransform<TValue,Dimension>::ProjectiveTransform(RightRef<Transformati
 template <concepts::Numeric TValue, unsigned Dimension>
 void
 ProjectiveTransform<TValue,Dimension>::computeTransformationMatrix(
-    Ptr<TValue> pTransformedBegin,
+    std::span<const Point> transformed,
     Ref<TransformationMatrix> rMatrix) {
         CIE_BEGIN_EXCEPTION_TRACING
-            detail::ComputeProjectiveMatrix<TValue,Dimension>::compute(pTransformedBegin, rMatrix);
+            detail::ComputeProjectiveMatrix<TValue,Dimension>::compute(
+                transformed,
+                rMatrix);
         CIE_END_EXCEPTION_TRACING
 }
 

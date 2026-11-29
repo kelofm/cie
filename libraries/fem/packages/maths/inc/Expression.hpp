@@ -26,7 +26,9 @@ namespace cie::fem::maths {
 ///          known by both @p T and its user, but the size of the output array may only be known
 ///          to @p T. A query function that exposes this information to the user is thus required.
 ///          The @p Expression may require a preallocated chunk of contiguous memory for internal
-///          calculations, whose size it must also provide.
+///          calculations, whose size it must also provide. The @p evaluate , @p size , @p bufferSize
+///          member functions must be SYCL-device-compatible, meaning that they must not allocate
+///          or use exceptions.
 ///
 ///          Specifically, a class implementing @p Expression must have:
 ///          - An alias for the scalar type: @p Value
