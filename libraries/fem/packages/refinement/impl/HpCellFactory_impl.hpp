@@ -1,9 +1,9 @@
-#ifndef CIE_FEM_REFINEMENT_HP_ELEMENT_FACTORY_IMPL_HPP
-#define CIE_FEM_REFINEMENT_HP_ELEMENT_FACTORY_IMPL_HPP
+#ifndef CIE_FEM_REFINEMENT_HP_CELL_FACTORY_IMPL_HPP
+#define CIE_FEM_REFINEMENT_HP_CELL_FACTORY_IMPL_HPP
 
 // --- FEM Includes ---
 #include "packages/maths/inc/Polynomial.hpp"
-#include "packages/refinement/inc/HpElementFactory.hpp"
+#include "packages/refinement/inc/HpCellFactory.hpp"
 
 // --- Utility Includes ---
 #include "packages/macros/inc/checks.hpp"
@@ -12,69 +12,54 @@
 // --- STL Includes ---
 #include <algorithm>
 #include <format>
+#include <vector>
 
 namespace cie::fem {
 
 template <unsigned Dim,
           class TReferenceAnsatz,
           class TSpatialTransform,
-          concepts::Integer TIndex>
-HpElement<Dim, TReferenceAnsatz, TSpatialTransform, TIndex>::HpElement(
-    typename HpElement<Dim, TReferenceAnsatz, TSpatialTransform, TIndex>::
-        Ansatz ansatz,
-    typename HpElement<Dim, TReferenceAnsatz, TSpatialTransform, TIndex>::
-        SpatialTransform spatialTransform,
-    typename HpElement<Dim, TReferenceAnsatz, TSpatialTransform, TIndex>::
-        ActiveMask activeMask,
-    std::vector<Size> dofs,
-    std::vector<std::uint8_t> orders,
-    typename HpElement<Dim, TReferenceAnsatz, TSpatialTransform, TIndex>::
-        CellIndex cell)
-    : _ansatz(std::move(ansatz))
-    , _derivative(_ansatz.makeDerivative())
-    , _spatialTransform(std::move(spatialTransform))
-    , _activeMask(std::move(activeMask))
-    , _dofs(std::move(dofs))
-    , _orders(std::move(orders))
-    , _cell(cell) {}
-
-template <unsigned Dim,
-          class TReferenceAnsatz,
-          class TSpatialTransform,
-          concepts::Integer TIndex>
-HpElementFactory<Dim, TReferenceAnsatz, TSpatialTransform, TIndex>::
-    HpElementFactory(Ref<const Space> rSpace,
-                     Ref<const TReferenceAnsatz> rReferenceAnsatz,
-                     std::span<const Corners> baseCorners)
+          concepts::Integer TIndex,
+          class TData>
+HpCellFactory<Dim, TReferenceAnsatz, TSpatialTransform, TIndex, TData>::
+    HpCellFactory(Ref<const Space> rSpace,
+                  Ref<const Ansatz> rReferenceAnsatz,
+                  std::span<const Corners> baseCorners)
     : _pSpace(&rSpace)
     , _pReferenceAnsatz(&rReferenceAnsatz)
     , _baseCorners(baseCorners) {
     CIE_CHECK(
-            _pSpace->tree().baseCellCount() <= _baseCorners.size(),
-            std::format(
-                "expecting at least {} base cell corner pairs, but got {}",
-                _pSpace->tree().baseCellCount(),
-                _baseCorners.size()))
+        _pSpace->tree().baseCellCount() <= _baseCorners.size(),
+        std::format("expecting at least {} base cell corner pairs, but got {}",
+                    _pSpace->tree().baseCellCount(),
+                    _baseCorners.size()))
 }
 
 template <unsigned Dim,
           class TReferenceAnsatz,
           class TSpatialTransform,
-          concepts::Integer TIndex>
-typename HpElementFactory<Dim,
-                          TReferenceAnsatz,
-                          TSpatialTransform,
-                          TIndex>::Element
-HpElementFactory<Dim, TReferenceAnsatz, TSpatialTransform, TIndex>::makeElement(
-    typename Space::CellIndex leaf) const {
+          concepts::Integer TIndex,
+          class TData>
+std::pair<typename HpCellFactory<Dim,
+                                 TReferenceAnsatz,
+                                 TSpatialTransform,
+                                 TIndex,
+                                 TData>::Ansatz,
+          typename HpCellFactory<Dim,
+                                 TReferenceAnsatz,
+                                 TSpatialTransform,
+                                 TIndex,
+                                 TData>::Cell>
+HpCellFactory<Dim, TReferenceAnsatz, TSpatialTransform, TIndex, TData>::
+    makeCell(CellIndex leaf, AnsatzID ansatzID) const {
     CIE_BEGIN_EXCEPTION_TRACING
 
-    CIE_CHECK(_pSpace != nullptr, "The element factory has no DoF assignment")
+    CIE_CHECK(_pSpace != nullptr, "The cell factory has no DoF assignment")
     CIE_CHECK(_pReferenceAnsatz != nullptr,
-              "The element factory has no reference ansatz")
+              "The cell factory has no reference ansatz")
 
     const auto& rTree = _pSpace->tree();
-    CIE_CHECK(rTree.isLeaf(leaf), "Elements can only be built for leaves")
+    CIE_CHECK(rTree.isLeaf(leaf), "Hp cells can only be built for leaves")
 
     const auto referenceSet = _pReferenceAnsatz->ansatzSet(0ul);
     CIE_CHECK(!referenceSet.empty(),
@@ -143,7 +128,7 @@ HpElementFactory<Dim, TReferenceAnsatz, TSpatialTransform, TIndex>::makeElement(
     // Collect the active tensor entries over the flat function index space.
     typename Space::Extents shape;
     shape.fill(axisSize);
-    ActiveMask activeMask(shape);
+    typename Cell::ActiveMask activeMask(shape);
 
     for (Size iBlock = 0ul; iBlock < chain.size(); ++iBlock) {
         const auto cell = chain[iBlock];
@@ -170,7 +155,7 @@ HpElementFactory<Dim, TReferenceAnsatz, TSpatialTransform, TIndex>::makeElement(
     std::vector<Size> dofs(entryCount, Space::invalidIndex);
     std::vector<std::uint8_t> orders(entryCount, std::uint8_t(0xFFu));
 
-    const auto findBlock = [&] (Size coordinate) -> Size {
+    const auto findBlock = [&](Size coordinate) -> Size {
         for (Size iBlock = 0ul; iBlock < blockOffsets.size(); ++iBlock)
             if (coordinate < blockOffsets[iBlock] + blockCounts[iBlock])
                 return iBlock;
@@ -201,8 +186,7 @@ HpElementFactory<Dim, TReferenceAnsatz, TSpatialTransform, TIndex>::makeElement(
 
         dofs[iFlat] = _pSpace->locations(cell).get(localIndex);
         orders[iFlat] = static_cast<std::uint8_t>(std::max<Size>(
-            *std::max_element(localIndex.begin(), localIndex.end()),
-            1ul));
+            *std::max_element(localIndex.begin(), localIndex.end()), 1ul));
     } // for iFlat
 
     // Build the spatial transform from the base cell's physical corners.
@@ -222,14 +206,33 @@ HpElementFactory<Dim, TReferenceAnsatz, TSpatialTransform, TIndex>::makeElement(
                                                     length);
     } // for axis
 
-    SpatialTransform spatialTransform(corners.begin(), corners.end());
+    TSpatialTransform spatialTransform(corners.begin(), corners.end());
+    const VertexID id(static_cast<std::size_t>(leaf));
 
-    return Element(std::move(ansatz),
-                   std::move(spatialTransform),
-                   std::move(activeMask),
-                   std::move(dofs),
-                   std::move(orders),
-                   leaf);
+    Cell cell = [&]() {
+        if constexpr (std::is_void_v<TData>) {
+            return Cell(id,
+                        ansatzID,
+                        OrientedAxes<Dim>(),
+                        std::move(spatialTransform),
+                        std::move(activeMask),
+                        std::move(dofs),
+                        std::move(orders),
+                        leaf);
+        } else {
+            return Cell(id,
+                        ansatzID,
+                        OrientedAxes<Dim>(),
+                        std::move(spatialTransform),
+                        TData{},
+                        std::move(activeMask),
+                        std::move(dofs),
+                        std::move(orders),
+                        leaf);
+        }
+    }();
+
+    return {std::move(ansatz), std::move(cell)};
 
     CIE_END_EXCEPTION_TRACING
 }
@@ -237,23 +240,30 @@ HpElementFactory<Dim, TReferenceAnsatz, TSpatialTransform, TIndex>::makeElement(
 template <unsigned Dim,
           class TReferenceAnsatz,
           class TSpatialTransform,
-          concepts::Integer TIndex>
-std::vector<typename HpElementFactory<Dim,
-                                      TReferenceAnsatz,
-                                      TSpatialTransform,
-                                      TIndex>::Element>
-HpElementFactory<Dim, TReferenceAnsatz, TSpatialTransform, TIndex>::
-    makeElements() const {
+          concepts::Integer TIndex,
+          class TData>
+typename HpCellFactory<Dim,
+                       TReferenceAnsatz,
+                       TSpatialTransform,
+                       TIndex,
+                       TData>::Output
+HpCellFactory<Dim, TReferenceAnsatz, TSpatialTransform, TIndex, TData>::
+    makeCells() const {
     CIE_BEGIN_EXCEPTION_TRACING
 
-    std::vector<Element> elements;
-    elements.reserve(_pSpace->leafCount());
-    _pSpace->tree().forEachLeaf(
-        [this, &elements](typename Space::CellIndex leaf) {
-            elements.emplace_back(this->makeElement(leaf));
-        });
+    Output output;
+    const Size leafCount = _pSpace->leafCount();
+    output.ansatzes.reserve(leafCount);
+    output.cells.reserve(leafCount);
 
-    return elements;
+    _pSpace->tree().forEachLeaf([this, &output](CellIndex leaf) {
+        const AnsatzID ansatzID(static_cast<unsigned>(output.ansatzes.size()));
+        auto [ansatz, cell] = this->makeCell(leaf, ansatzID);
+        output.ansatzes.emplace_back(std::move(ansatz));
+        output.cells.emplace_back(std::move(cell));
+    });
+
+    return output;
 
     CIE_END_EXCEPTION_TRACING
 }

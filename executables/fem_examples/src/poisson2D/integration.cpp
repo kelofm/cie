@@ -124,8 +124,10 @@ void integrateStiffness(
                     2);
                 return Integrand(
                         IntegrandBase(
-                            rCell.diffusivity(),
-                            rMesh.data().ansatzDerivative(rCell.ansatzID()),
+                            rCell.data(),
+                            rMesh.data()
+                                .ansatz(rCell.ansatzID())
+                                .makeDerivative(),
                             rCell.makeJacobian()),
                         domainData);};
 

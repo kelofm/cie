@@ -2,7 +2,6 @@
 
 // --- Internal Includes ---
 #include "poisson2D/MeshData.hpp"
-#include "poisson2D/CellData.hpp"
 
 // --- Utility Includes ---
 #include "packages/io/inc/json.hpp"

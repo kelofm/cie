@@ -2,7 +2,6 @@
 #include "poisson2D/definitions.hpp"
 #include "poisson2D/configuration.hpp"
 #include "poisson2D/MeshData.hpp"
-#include "poisson2D/CellData.hpp"
 #include "poisson2D/mesh.hpp"
 #include "poisson2D/integration.hpp"
 #include "poisson2D/constraints.hpp"

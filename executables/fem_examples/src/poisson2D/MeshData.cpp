@@ -27,7 +27,7 @@ MeshData::MeshData(
     , _domainTriangles(std::move(rDomainTriangles))
     , _domainMap(domainMap.begin(), domainMap.end())
     , _cells()
-    , _elements()
+    , _ansatzes()
     , _referenceAnsatz(std::move(rAnsatzSpace))
     , _treeDepthRange() {
     // Cache quadrature points.
@@ -219,26 +219,19 @@ void MeshData::buildElementsAndCells() {
     CIE_CHECK(_space.has_value(), "The DoF assignment has not been built yet")
 
     Factory factory(_space.value(), _referenceAnsatz, _baseCorners);
-    _elements = factory.makeElements();
+    auto output = factory.makeCells();
+    _ansatzes = std::move(output.ansatzes);
 
     _cells.clear();
-    _cells.reserve(_elements.size());
+    _cells = std::move(output.cells);
 
     _cellOrdinal.assign(_tree->cellCount(), std::numeric_limits<Size>::max());
 
-    for (Size iElement = 0ul; iElement < _elements.size(); ++iElement) {
-        const auto& rElement = _elements[iElement];
-        _cells.emplace_back(
-            VertexID(rElement.cell()),
-            AnsatzID(iElement),
-            Scalar(1),
-            OrientedAxes<Dimension>(),
-            SpatialTransform(rElement.spatialTransform()),
-            rElement.activeContext(),
-            rElement.dofs(),
-            rElement.orders());
-        _cellOrdinal[rElement.cell()] = iElement;
-    } // for iElement
+    for (Size iCell = 0ul; iCell < _cells.size(); ++iCell) {
+        auto& rCell = _cells[iCell];
+        rCell.data() = Scalar(1);
+        _cellOrdinal[rCell.treeCell()] = iCell;
+    } // for iCell
 }
 
 void MeshData::refineLeaves(Ref<const std::function<bool(Size)>> rPredicate,
@@ -312,23 +305,12 @@ std::span<const std::uint8_t> MeshData::dofOrders() const {
 }
 
 std::size_t MeshData::ansatzCount() const noexcept {
-    return _elements.size();
+    return _ansatzes.size();
 }
 
 Ref<const Ansatz> MeshData::ansatz(std::size_t iAnsatz) const {
-    CIE_OUT_OF_RANGE_CHECK(iAnsatz < _elements.size())
-    return _elements[iAnsatz].ansatz();
-}
-
-Ref<const typename Ansatz::Derivative>
-MeshData::ansatzDerivative(std::size_t iAnsatz) const {
-    CIE_OUT_OF_RANGE_CHECK(iAnsatz < _elements.size())
-    return _elements[iAnsatz].derivative();
-}
-
-Ref<const MeshData::Element> MeshData::element(std::size_t iElement) const {
-    CIE_OUT_OF_RANGE_CHECK(iElement < _elements.size())
-    return _elements[iElement];
+    CIE_OUT_OF_RANGE_CHECK(iAnsatz < _ansatzes.size())
+    return _ansatzes[iAnsatz];
 }
 
 Ref<const Cell> MeshData::cell(Size treeCell) const {

@@ -5,7 +5,7 @@
 #include "packages/maths/inc/LegendrePolynomial.hpp"
 #include "packages/maths/inc/Polynomial.hpp"
 #include "packages/maths/inc/ScaleTranslateTransform.hpp"
-#include "packages/refinement/inc/HpElementFactory.hpp"
+#include "packages/refinement/inc/HpCellFactory.hpp"
 #include "packages/refinement/inc/HpSpace.hpp"
 
 // --- STL Includes ---
@@ -33,7 +33,7 @@ using Tree = HpTree<Dim, std::uint32_t>;
 using Space = HpSpace<Dim, std::uint32_t>;
 
 using Factory =
-    HpElementFactory<Dim, Ansatz, maths::ScaleTranslateTransform<double, Dim>>;
+    HpCellFactory<Dim, Ansatz, maths::ScaleTranslateTransform<double, Dim>>;
 
 /// @brief Owner of the arrays backing the non-owning HpSpace.
 class TestSpace {
@@ -203,24 +203,34 @@ evaluateReference(Ref<const Space> rSpace,
 
 } // namespace
 
-CIE_TEST_CASE("HpElementFactory", "[refinement]") {
-    CIE_TEST_CASE_INIT("HpElementFactory")
+CIE_TEST_CASE("HpCellFactory", "[refinement]") {
+    CIE_TEST_CASE_INIT("HpCellFactory")
+    static_assert(CellLike<Factory::Cell>);
+    static_assert(HpCellLike<Factory::Cell>);
+    static_assert(::cie::concepts::SamplableGeometry<Factory::Cell>);
 
     constexpr unsigned degree = 3u;
     const Ansatz referenceAnsatz = makeReferenceAnsatz(degree);
-    const Factory::Corners baseCorners{{
-        Factory::Point{0.0, 0.0},
-        Factory::Point{2.0, 1.0}}};
+    const Factory::Corners baseCorners{
+        {Factory::Point{0.0, 0.0}, Factory::Point{2.0, 1.0}}};
     const std::array<Factory::Corners, 1> cornerArray{baseCorners};
 
     CIE_TEST_SECTION("Root element") {
         TestSpace host(Tree(1), degree);
         Factory factory(host.space(), referenceAnsatz, cornerArray);
-        const auto element = factory.makeElement(host.tree().rootCell(0));
+        auto output = factory.makeCells();
+        CIE_TEST_REQUIRE(output.cells.size() == 1);
+        CIE_TEST_REQUIRE(output.ansatzes.size() == 1);
+        auto& cell = output.cells.front();
+        const unsigned iAnsatz =
+            static_cast<unsigned>(std::as_const(cell).ansatzID());
+        CIE_TEST_CHECK(iAnsatz == 0u);
+        const auto& ansatz = output.ansatzes[iAnsatz];
+        const auto derivative = ansatz.makeDerivative();
 
         // The root map is the identity.
         for (unsigned axis = 0u; axis < Dim; ++axis) {
-            const auto elementSet = element.ansatz().ansatzSet(axis);
+            const auto elementSet = ansatz.ansatzSet(axis);
             const auto referenceSet = referenceAnsatz.ansatzSet(0ul);
             CIE_TEST_REQUIRE(elementSet.size() == referenceSet.size());
             for (Size iFunction = 0ul; iFunction < referenceSet.size();
@@ -243,23 +253,23 @@ CIE_TEST_CASE("HpElementFactory", "[refinement]") {
         const auto reference = evaluateReference(
             host.space(), referenceAnsatz, host.tree().rootCell(0), point);
 
-        const auto context = element.activeContext();
+        const auto context = cell.activeContext();
         std::vector<double> values(context.count());
-        std::vector<double> buffer(element.ansatz().bufferSize());
-        element.ansatz().evaluate(
-            point, values, buffer, Ansatz::InContext{context});
+        std::vector<double> buffer(ansatz.bufferSize());
+        ansatz.evaluate(point, values, buffer, Ansatz::InContext{context});
 
         std::vector<Size> flatIndices(context.count());
-        CIE_TEST_REQUIRE(
-            context.expand(element.ansatz().contextBounds(), flatIndices));
+        CIE_TEST_REQUIRE(context.expand(ansatz.contextBounds(), flatIndices));
         for (Size iEntry = 0ul; iEntry < values.size(); ++iEntry)
             CIE_TEST_CHECK(values[iEntry] ==
                            Approx(reference.values.at(flatIndices[iEntry])));
 
-        std::vector<double> derivatives(element.derivative().size());
-        std::vector<double> derivativeBuffer(element.derivative().bufferSize());
-        element.derivative().evaluate(
-            point, derivatives, derivativeBuffer, Ansatz::Derivative::InContext{context});
+        std::vector<double> derivatives(derivative.size());
+        std::vector<double> derivativeBuffer(derivative.bufferSize());
+        derivative.evaluate(point,
+                            derivatives,
+                            derivativeBuffer,
+                            Ansatz::Derivative::InContext{context});
         for (Size iEntry = 0ul; iEntry < flatIndices.size(); ++iEntry)
             for (unsigned axis = 0u; axis < Dim; ++axis)
                 CIE_TEST_CHECK(
@@ -271,12 +281,20 @@ CIE_TEST_CASE("HpElementFactory", "[refinement]") {
         std::array<double, Dim> local;
         std::array<double, Dim> global;
         std::vector<double> transformBuffer(
-            element.spatialTransform().bufferSize());
+            cell.makeSpatialTransform().bufferSize());
         for (unsigned axis = 0u; axis < Dim; ++axis)
             local[axis] = axis == 0u ? 1.0 : -1.0;
-        element.spatialTransform().evaluate(local, global, transformBuffer);
+        cell.makeSpatialTransform().evaluate(local, global, transformBuffer);
         CIE_TEST_CHECK(global[0] == Approx(2.0));
         CIE_TEST_CHECK(global[1] == Approx(0.0));
+
+        const auto& boundingBox = cell.boundingBox();
+        CIE_TEST_CHECK(boundingBox.base()[0] == Approx(0.0));
+        CIE_TEST_CHECK(boundingBox.base()[1] == Approx(0.0));
+        CIE_TEST_CHECK(boundingBox.lengths()[0] == Approx(2.0));
+        CIE_TEST_CHECK(boundingBox.lengths()[1] == Approx(1.0));
+        CIE_TEST_CHECK(cell.at(Factory::Point{1.0, 0.5}));
+        CIE_TEST_CHECK(!cell.at(Factory::Point{3.0, 0.5}));
     }
 
     CIE_TEST_SECTION("Refined element") {
@@ -286,7 +304,16 @@ CIE_TEST_CASE("HpElementFactory", "[refinement]") {
         Factory factory(host.space(), referenceAnsatz, cornerArray);
 
         const auto leaf = firstChild; // lower-left quarter of the base cell
-        const auto element = factory.makeElement(leaf);
+        auto output = factory.makeCells();
+        const auto cellIterator = std::find_if(
+            output.cells.begin(),
+            output.cells.end(),
+            [leaf](const auto& rCell) { return rCell.treeCell() == leaf; });
+        CIE_TEST_REQUIRE(cellIterator != output.cells.end());
+        const auto& cell = *cellIterator;
+        const auto& ansatz =
+            output.ansatzes[static_cast<unsigned>(cell.ansatzID())];
+        const auto derivative = ansatz.makeDerivative();
         const auto& rTree = host.tree();
         const auto referenceBox = rTree.getReferenceBox(leaf);
 
@@ -294,24 +321,24 @@ CIE_TEST_CASE("HpElementFactory", "[refinement]") {
         const auto reference =
             evaluateReference(host.space(), referenceAnsatz, leaf, point);
 
-        const auto context = element.activeContext();
+        const auto context = cell.activeContext();
         std::vector<double> values(context.count());
-        std::vector<double> buffer(element.ansatz().bufferSize());
-        element.ansatz().evaluate(
-            point, values, buffer, Ansatz::InContext{context});
+        std::vector<double> buffer(ansatz.bufferSize());
+        ansatz.evaluate(point, values, buffer, Ansatz::InContext{context});
 
         std::vector<Size> flatIndices(context.count());
-        CIE_TEST_REQUIRE(
-            context.expand(element.ansatz().contextBounds(), flatIndices));
+        CIE_TEST_REQUIRE(context.expand(ansatz.contextBounds(), flatIndices));
         CIE_TEST_REQUIRE(values.size() == reference.values.size());
         for (Size iEntry = 0ul; iEntry < values.size(); ++iEntry)
             CIE_TEST_CHECK(values[iEntry] ==
                            Approx(reference.values.at(flatIndices[iEntry])));
 
-        std::vector<double> derivatives(element.derivative().size());
-        std::vector<double> derivativeBuffer(element.derivative().bufferSize());
-        element.derivative().evaluate(
-            point, derivatives, derivativeBuffer, Ansatz::Derivative::InContext{context});
+        std::vector<double> derivatives(derivative.size());
+        std::vector<double> derivativeBuffer(derivative.bufferSize());
+        derivative.evaluate(point,
+                            derivatives,
+                            derivativeBuffer,
+                            Ansatz::Derivative::InContext{context});
         for (Size iEntry = 0ul; iEntry < flatIndices.size(); ++iEntry)
             for (unsigned axis = 0u; axis < Dim; ++axis)
                 CIE_TEST_CHECK(
@@ -322,7 +349,7 @@ CIE_TEST_CASE("HpElementFactory", "[refinement]") {
         // Check the physical box of the refined element.
         std::array<double, Dim> local, global;
         std::vector<double> transformBuffer(
-            element.spatialTransform().bufferSize());
+            cell.makeSpatialTransform().bufferSize());
 
         std::array<double, Dim> expectedLower, expectedUpper;
         for (unsigned axis = 0u; axis < Dim; ++axis) {
@@ -338,13 +365,13 @@ CIE_TEST_CASE("HpElementFactory", "[refinement]") {
 
         for (unsigned axis = 0u; axis < Dim; ++axis)
             local[axis] = -1.0;
-        element.spatialTransform().evaluate(local, global, transformBuffer);
+        cell.makeSpatialTransform().evaluate(local, global, transformBuffer);
         for (unsigned axis = 0u; axis < Dim; ++axis)
             CIE_TEST_CHECK(global[axis] == Approx(expectedLower[axis]));
 
         for (unsigned axis = 0u; axis < Dim; ++axis)
             local[axis] = 1.0;
-        element.spatialTransform().evaluate(local, global, transformBuffer);
+        cell.makeSpatialTransform().evaluate(local, global, transformBuffer);
         for (unsigned axis = 0u; axis < Dim; ++axis)
             CIE_TEST_CHECK(global[axis] == Approx(expectedUpper[axis]));
     }
@@ -354,12 +381,13 @@ CIE_TEST_CASE("HpElementFactory", "[refinement]") {
         tree.split(tree.rootCell(0));
         TestSpace host(std::move(tree), degree);
         Factory factory(host.space(), referenceAnsatz, cornerArray);
-        const auto elements = factory.makeElements();
-        CIE_TEST_CHECK(elements.size() == host.space().leafCount());
-        for (Size iElement = 0ul; iElement < elements.size(); ++iElement)
+        const auto output = factory.makeCells();
+        CIE_TEST_CHECK(output.cells.size() == host.space().leafCount());
+        CIE_TEST_CHECK(output.ansatzes.size() == output.cells.size());
+        for (Size iCell = 0ul; iCell < output.cells.size(); ++iCell)
             CIE_TEST_CHECK(
-                elements[iElement].cell() ==
-                host.space().getChain(elements[iElement].cell()).front());
+                output.cells[iCell].treeCell() ==
+                host.space().getChain(output.cells[iCell].treeCell()).front());
     }
 }
 

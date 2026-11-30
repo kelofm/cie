@@ -2,13 +2,12 @@
 
 // --- Internal Includes ---
 #include "poisson2D/definitions.hpp"
-#include "poisson2D/CellData.hpp"
 
 // --- FEM Includes ---
 #include "packages/numeric/inc/MeshBase.hpp"
 #include "packages/numeric/inc/KDTreeQuadraturePointFactory.hpp"
 #include "packages/io/inc/GraphML.hpp"
-#include "packages/refinement/inc/HpElementFactory.hpp"
+#include "packages/refinement/inc/HpCellFactory.hpp"
 #include "packages/refinement/inc/HpSpace.hpp"
 
 // --- Utility Includes ---
@@ -33,9 +32,11 @@ class MeshData {
 
     using Space = HpSpace<Dimension>;
 
-    using Factory = HpElementFactory<Dimension, Ansatz, SpatialTransform>;
-
-    using Element = typename Factory::Element;
+    using Factory = HpCellFactory<Dimension,
+                                  Ansatz,
+                                  SpatialTransform,
+                                  std::uint32_t,
+                                  CellData>;
 
     using Corners = typename Factory::Corners;
 
@@ -85,11 +86,6 @@ class MeshData {
 
     [[nodiscard]] Ref<const Ansatz> ansatz(std::size_t iAnsatz) const;
 
-    [[nodiscard]] Ref<const typename Ansatz::Derivative>
-    ansatzDerivative(std::size_t iAnsatz) const;
-
-    [[nodiscard]] Ref<const Element> element(std::size_t iElement) const;
-
     /// @brief Look up a cell by its tree cell index.
     [[nodiscard]] Ref<const Cell> cell(Size treeCell) const;
 
@@ -119,7 +115,7 @@ class MeshData {
 
     std::vector<Cell> _cells;
 
-    std::vector<Element> _elements;
+    std::vector<Ansatz> _ansatzes;
 
     /// @brief Maps a tree cell index to its position in @ref _cells.
     std::vector<Size> _cellOrdinal;
