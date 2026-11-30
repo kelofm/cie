@@ -38,11 +38,13 @@ BoundaryMeshData::BoundaryMeshData(
     : _quadraturePointSet(quadraturePointSet.begin(), quadraturePointSet.end())
     , _cells(std::move(rBoundaryCells)) {}
 
-CachedQuadraturePointFactory<1, Scalar>
-BoundaryMeshData::makeQuadratureRule() const {
-    return CachedQuadraturePointFactory<1, Scalar>(
-        std::span<const QuadraturePoint<1, Scalar>>(
-            _quadraturePointSet.data(), _quadraturePointSet.size()));
+ScaledQuadraturePointFactory<1, Scalar>
+BoundaryMeshData::makeQuadratureRule(Ref<const BoundaryCell> rCell) const {
+    const auto boundaryJacobian = rCell.makeSpatialTransform().makeDerivative();
+    const Scalar boundaryMeasure =
+        std::abs(boundaryJacobian.evaluateDeterminant({}, {}));
+    return ScaledQuadraturePointFactory<1, Scalar>(_quadraturePointSet,
+                                                   boundaryMeasure);
 }
 
 struct DirichletBoundary : public maths::ExpressionTraits<Scalar> {
@@ -413,8 +415,8 @@ DynamicArray<BoundarySegment> integrateBoundaryConstraints(
 
     // Define callbacks for the integrand processors.
     const auto quadratureRuleFactory =
-        [&boundaryMesh](Ref<const BoundaryCell>) {
-            return boundaryMesh.data().makeQuadratureRule();
+        [&boundaryMesh](Ref<const BoundaryCell> rBoundaryCell) {
+            return boundaryMesh.data().makeQuadratureRule(rBoundaryCell);
         };
 
     const Scalar penaltyFactor = rConfiguration["penalty-factor"].as<double>();

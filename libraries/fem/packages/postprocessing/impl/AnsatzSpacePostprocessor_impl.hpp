@@ -146,7 +146,7 @@ void AnsatzSpacePostprocessor<TA, PhysicalDimension>::interpolate(
             rCell.transform(physicalCoordinates, parametricCoordinates, {});
 
             // Resize required buffers.
-            const auto rDoFs = rCell.dofs();
+            const auto rDoFs = rAssembler.denseDofs(rCell.id());
             Ref<const TA> rAnsatz = rMesh.data().ansatz(rCell.ansatzID());
             rDoFIndexBuffer.resize(rDoFs.size());
             rAnsatzValueBuffer.resize(rAnsatz.size());
@@ -196,11 +196,11 @@ void AnsatzSpacePostprocessor<TA, PhysicalDimension>::interpolate(
                                                  iFieldComponent *
                                                      outputOrders.size(),
                                              outputOrders.size());
-                    std::span<Value> outRange(outSpan.data() +
-                                                  iFieldComponent * pointCount *
-                                                      outputOrders.size() +
-                                                  iPoint * outputOrders.size(),
-                                              outputOrders.size());
+                    std::span<Value> outRange(
+                        outSpan.data() +
+                            iPoint * fieldComponentCount * outputOrders.size() +
+                            iFieldComponent * outputOrders.size(),
+                        outputOrders.size());
                     std::copy(inRange.begin(), inRange.end(), outRange.begin());
                 } // for iFieldComponent in fieldComponentCount
             } // for iField in out.size()
@@ -209,11 +209,11 @@ void AnsatzSpacePostprocessor<TA, PhysicalDimension>::interpolate(
                 for (std::size_t iFieldComponent = 0ul;
                      iFieldComponent < fieldComponentCount;
                      ++iFieldComponent) {
-                    std::span<Value> outRange(out[iField].data() +
-                                                  iFieldComponent * pointCount *
-                                                      outputOrders.size() +
-                                                  iPoint * outputOrders.size(),
-                                              outputOrders.size());
+                    std::span<Value> outRange(
+                        out[iField].data() +
+                            iPoint * fieldComponentCount * outputOrders.size() +
+                            iFieldComponent * outputOrders.size(),
+                        outputOrders.size());
                     std::fill(
                         outRange.begin(), outRange.end(), _nanReplacement);
                 } // for iFieldComponent

@@ -2,6 +2,7 @@
 
 // --- FEM Includes ---
 #include "packages/maths/inc/AnsatzSpace.hpp"
+#include "packages/refinement/inc/ComponentDofLayout.hpp"
 #include "packages/refinement/inc/HpCell.hpp"
 #include "packages/refinement/inc/HpSpace.hpp"
 
@@ -62,9 +63,11 @@ class HpCellFactory {
     /// @param rReferenceAnsatz reference cell ansatz; its first per-axis set is
     ///        used as the single-variate reference basis.
     /// @param baseCorners physical lower/upper corners of every base cell.
+    /// @param componentCount number of field DoFs assigned to each spatial mode.
     HpCellFactory(Ref<const Space> rSpace,
                   Ref<const Ansatz> rReferenceAnsatz,
-                  std::span<const Corners> baseCorners);
+                  std::span<const Corners> baseCorners,
+                  std::size_t componentCount = 1);
 
     CIE_DEFINE_CLASS_DEFAULT_MOVES(HpCellFactory)
 
@@ -93,6 +96,8 @@ class HpCellFactory {
     Ptr<const Ansatz> _pReferenceAnsatz = nullptr;
 
     std::span<const Corners> _baseCorners;
+
+    std::size_t _componentCount = 1;
 }; // class HpCellFactory
 
 } // namespace cie::fem

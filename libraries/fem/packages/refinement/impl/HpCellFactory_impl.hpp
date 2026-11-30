@@ -24,10 +24,14 @@ template <unsigned Dim,
 HpCellFactory<Dim, TReferenceAnsatz, TSpatialTransform, TIndex, TData>::
     HpCellFactory(Ref<const Space> rSpace,
                   Ref<const Ansatz> rReferenceAnsatz,
-                  std::span<const Corners> baseCorners)
+                  std::span<const Corners> baseCorners,
+                  std::size_t componentCount)
     : _pSpace(&rSpace)
     , _pReferenceAnsatz(&rReferenceAnsatz)
-    , _baseCorners(baseCorners) {
+    , _baseCorners(baseCorners)
+    , _componentCount(componentCount) {
+    CIE_CHECK(0 < _componentCount,
+              "A finite-element field must have at least one component")
     CIE_CHECK(
         _pSpace->tree().baseCellCount() <= _baseCorners.size(),
         std::format("expecting at least {} base cell corner pairs, but got {}",
@@ -188,6 +192,10 @@ HpCellFactory<Dim, TReferenceAnsatz, TSpatialTransform, TIndex, TData>::
         orders[iFlat] = static_cast<std::uint8_t>(std::max<Size>(
             *std::max_element(localIndex.begin(), localIndex.end()), 1ul));
     } // for iFlat
+
+    dofs =
+        ComponentDofLayout(_pSpace->dofCount(), _componentCount)
+            .expandDofs(std::span<const std::size_t>(dofs.data(), dofs.size()));
 
     // Build the spatial transform from the base cell's physical corners.
     const auto baseCell = rTree.getBaseCell(leaf);

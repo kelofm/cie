@@ -40,9 +40,8 @@ class TestSpace {
     public:
     TestSpace(Tree tree, unsigned degree)
         : _tree(std::move(tree)) {
-        _tree.forEachCell([this, degree](Size cell) {
-            _tree.setDegree(cell, degree);
-        });
+        _tree.forEachCell(
+            [this, degree](Size cell) { _tree.setDegree(cell, degree); });
         this->bind();
     }
 
@@ -387,6 +386,27 @@ CIE_TEST_CASE("HpCellFactory", "[refinement]") {
             CIE_TEST_CHECK(
                 output.cells[iCell].treeCell() ==
                 host.space().getChain(output.cells[iCell].treeCell()).front());
+    }
+
+    CIE_TEST_SECTION("Component DoFs") {
+        TestSpace host(Tree(1), degree);
+        constexpr std::size_t componentCount = 3;
+        Factory factory(
+            host.space(), referenceAnsatz, cornerArray, componentCount);
+        const auto output = factory.makeCells();
+        CIE_TEST_REQUIRE(output.cells.size() == 1);
+        const auto& cell = output.cells.front();
+        const auto& ansatz = output.ansatzes.front();
+        const auto spatialDofs =
+            host.space().getLocationMap(host.tree().rootCell(0));
+        const auto expectedDofs =
+            ComponentDofLayout(host.space().dofCount(), componentCount)
+                .expandDofs(spatialDofs);
+
+        CIE_TEST_CHECK(cell.dofs().size() == componentCount * ansatz.size());
+        CIE_TEST_CHECK(std::equal(
+            cell.dofs().begin(), cell.dofs().end(), expectedDofs.begin()));
+        CIE_TEST_CHECK(cell.orders().size() == ansatz.size());
     }
 }
 
