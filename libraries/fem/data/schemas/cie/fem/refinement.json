@@ -1,0 +1,13 @@
+{
+    "$id" : "/cie/fem/refinement",
+    "description" : "Select an hp-refinement strategy, or null to disable refinement.",
+    "default" : null,
+    "oneOf" : [
+        {
+            "type" : "null"
+        },
+        {
+            "$ref" : "/cie/fem/residual-refinement"
+        }
+    ]
+}

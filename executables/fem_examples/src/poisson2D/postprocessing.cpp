@@ -154,6 +154,8 @@ void postprocess(
     std::span<const Scalar> solution,
     std::span<const Scalar> rhs,
     std::span<const Scalar> load,
+    std::span<const Scalar> residualIndicators,
+    std::span<const std::uint8_t> adaptationMarks,
     Ref<const Mesh> rMesh,
     Ref<const BVH> rBVH,
     std::span<const BoundarySegment> boundarySegments,
@@ -199,6 +201,38 @@ void postprocess(
                 io.writeCells(
                     "cells",
                     rMesh.data().cells());
+
+                if (!residualIndicators.empty() || !adaptationMarks.empty()) {
+                    CIE_CHECK(residualIndicators.size() ==
+                                  rMesh.data().cells().size(),
+                              "Expected one residual indicator per leaf cell")
+                    CIE_CHECK(adaptationMarks.size() ==
+                                  rMesh.data().cells().size(),
+                              "Expected one adaptation mark per leaf cell")
+                    io.writeCellVariables<Scalar>(
+                        "cells",
+                        {{"residual-indicator", {1}, residualIndicators}});
+                    io.writeCellVariables<std::uint8_t>(
+                        "cells",
+                        {{"adaptation-mark", {1}, adaptationMarks}});
+                }
+
+                std::vector<std::size_t> refinementLevels;
+                std::vector<unsigned> polynomialOrders;
+                refinementLevels.reserve(rMesh.data().cells().size());
+                polynomialOrders.reserve(rMesh.data().cells().size());
+                for (Ref<const Cell> rCell : rMesh.data().cells()) {
+                    refinementLevels.push_back(
+                        rMesh.data().tree().getLevel(rCell.treeCell()));
+                    polynomialOrders.push_back(
+                        rMesh.data().tree().getDegree(rCell.treeCell()));
+                }
+                io.writeCellVariables<std::size_t>(
+                    "cells",
+                    {{"refinement-level", {1}, refinementLevels}});
+                io.writeCellVariables<unsigned>(
+                    "cells",
+                    {{"polynomial-order", {1}, polynomialOrders}});
 
                 // Write solution, load and residual.
                 {

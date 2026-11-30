@@ -35,6 +35,16 @@
             "type": "legendre",
             "order": 5
         },
+        "refinement": {
+            "type": "residual",
+            "coarsen-fraction": 0.01,
+            "max-depth": 2,
+            "max-iterations": 3,
+            "max-order": 12,
+            "min-depth": 0,
+            "min-order": 1,
+            "refine-fraction": 0.5
+        },
         "geometric": {
             "type": "cartesian-grid-2d",
             "resolution": [

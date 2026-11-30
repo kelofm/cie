@@ -40,7 +40,9 @@ class TestSpace {
     public:
     TestSpace(Tree tree, unsigned degree)
         : _tree(std::move(tree)) {
-        _degrees.assign(_tree.cellCount(), degree);
+        _tree.forEachCell([this, degree](Size cell) {
+            _tree.setDegree(cell, degree);
+        });
         this->bind();
     }
 
@@ -55,7 +57,7 @@ class TestSpace {
     private:
     void bind() {
         const Size cellCount = _tree.cellCount();
-        const Size capacity = Space::requiredStorageSize(_degrees);
+        const Size capacity = Space::requiredStorageSize(_tree);
 
         _masks.resize(cellCount);
         _locations.resize(cellCount);
@@ -65,7 +67,6 @@ class TestSpace {
 
         _space.reset();
         _space.emplace(_tree,
-                       _degrees,
                        _masks,
                        _locations,
                        _maskStorage,
@@ -75,8 +76,6 @@ class TestSpace {
 
     private:
     Tree _tree;
-
-    std::vector<unsigned> _degrees;
 
     std::vector<HpMask<Dim>> _masks;
 

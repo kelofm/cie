@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <iterator>
 #include <stack>
+#include <vector>
 
 namespace cie::fem {
 
@@ -160,6 +161,16 @@ unsigned HpTree<Dim, TIndex>::getLevel(CellIndex cell) const {
 }
 
 template <unsigned Dim, concepts::Integer TIndex>
+unsigned HpTree<Dim, TIndex>::getDegree(CellIndex cell) const {
+    return this->getNode(cell).getDegree();
+}
+
+template <unsigned Dim, concepts::Integer TIndex>
+void HpTree<Dim, TIndex>::setDegree(CellIndex cell, unsigned degree) {
+    this->getNode(cell).setDegree(degree);
+}
+
+template <unsigned Dim, concepts::Integer TIndex>
 Size HpTree<Dim, TIndex>::getTrace(CellIndex cell) const {
     CIE_BEGIN_EXCEPTION_TRACING
 
@@ -252,12 +263,13 @@ HpTree<Dim, TIndex>::split(CellIndex cell) {
                   "Maximum refinement level exceeded")
     } // scope rNode
 
-    const unsigned childLevel =
-        this->getNodeByIndex(ref.base, ref.node).getLevel() + 1;
+    const Node& rParent = this->getNodeByIndex(ref.base, ref.node);
+    const unsigned childLevel = rParent.getLevel() + 1;
+    const unsigned childDegree = rParent.getDegree();
 
     std::array<Node, ChildrenPerNode> children;
     for (Size iChild = 0; iChild < ChildrenPerNode; ++iChild)
-        children[iChild] = Node(ref.node, childLevel);
+        children[iChild] = Node(ref.node, childLevel, childDegree);
 
     const Index childBegin = rTree.insert(children.begin());
 
@@ -335,6 +347,123 @@ void HpTree<Dim, TIndex>::derefine(CellIndex cell) {
 
     this->getTree(ref.base).erase(childBegin);
     this->getNodeByIndex(ref.base, ref.node).unsetChildBegin();
+
+    CIE_END_EXCEPTION_TRACING
+}
+
+template <unsigned Dim, concepts::Integer TIndex>
+bool HpTree<Dim, TIndex>::applyAdaptationPlan(const HpAdaptationPlan& rPlan,
+                                              unsigned minDepth,
+                                              unsigned maxDepth,
+                                              unsigned minDegree,
+                                              unsigned maxDegree) {
+    CIE_BEGIN_EXCEPTION_TRACING
+
+    CIE_CHECK(minDepth <= maxDepth,
+              "The minimum refinement depth must not exceed the maximum")
+    CIE_CHECK(minDegree <= maxDegree,
+              "The minimum polynomial degree must not exceed the maximum")
+    CIE_CHECK(maxDepth <= maxLevels,
+              "The maximum refinement depth exceeds the tree encoding limit")
+
+    std::vector<CellIndex> toRefine;
+    std::vector<CellIndex> candidateParents;
+    std::vector<std::uint8_t> coarsenMarked(_cells.size(), 0u);
+    bool changed = false;
+
+    for (const HpAdaptationMark& mark : rPlan.marks()) {
+        if (!this->isValid(mark.treeCell))
+            continue;
+
+        switch (mark.action) {
+        case HpAdaptationAction::Keep:
+            break;
+        case HpAdaptationAction::HRefine:
+            if (this->isLeaf(mark.treeCell) &&
+                this->getLevel(mark.treeCell) < maxDepth)
+                toRefine.push_back(mark.treeCell);
+            break;
+        case HpAdaptationAction::HCoarsen:
+            if (!this->isLeaf(mark.treeCell))
+                break;
+            coarsenMarked[mark.treeCell] = 1u;
+            if (const CellIndex parent = this->getParent(mark.treeCell);
+                parent != invalidCellIndex &&
+                this->getLevel(parent) >= minDepth)
+                candidateParents.push_back(parent);
+            break;
+        case HpAdaptationAction::PIncrease:
+            CIE_CHECK(this->isLeaf(mark.treeCell),
+                      "Polynomial-order marks must target leaf cells")
+            CIE_CHECK(minDegree <= mark.targetDegree &&
+                          mark.targetDegree <= maxDegree,
+                      "The target polynomial degree is outside its bounds")
+            CIE_CHECK(this->getDegree(mark.treeCell) < mark.targetDegree,
+                      "A p-increase target must exceed the current degree")
+            if (this->getDegree(mark.treeCell) != mark.targetDegree) {
+                this->setDegree(mark.treeCell, mark.targetDegree);
+                changed = true;
+            }
+            break;
+        case HpAdaptationAction::PDecrease:
+            CIE_CHECK(this->isLeaf(mark.treeCell),
+                      "Polynomial-order marks must target leaf cells")
+            CIE_CHECK(minDegree <= mark.targetDegree &&
+                          mark.targetDegree <= maxDegree,
+                      "The target polynomial degree is outside its bounds")
+            CIE_CHECK(mark.targetDegree < this->getDegree(mark.treeCell),
+                      "A p-decrease target must be below the current degree")
+            this->setDegree(mark.treeCell, mark.targetDegree);
+            changed = true;
+            break;
+        }
+    }
+
+    for (const CellIndex cell : toRefine) {
+        if (this->isValid(cell) && this->isLeaf(cell) &&
+            this->getLevel(cell) < maxDepth) {
+            this->split(cell);
+            changed = true;
+        }
+    }
+
+    // Split appends cell IDs, so extend the coarsening lookup without changing
+    // the marks associated with the original leaves.
+    coarsenMarked.resize(_cells.size(), 0u);
+    std::sort(candidateParents.begin(), candidateParents.end());
+    candidateParents.erase(
+        std::unique(candidateParents.begin(), candidateParents.end()),
+        candidateParents.end());
+
+    std::vector<CellIndex> children;
+    bool coarsened = false;
+    for (const CellIndex parent : candidateParents) {
+        if (!this->isValid(parent) || this->isLeaf(parent) ||
+            this->getLevel(parent) < minDepth)
+            continue;
+
+        children.clear();
+        this->forEachCell([this, parent, &children](CellIndex cell) {
+            if (this->getParent(cell) == parent)
+                children.push_back(cell);
+        });
+
+        if (children.size() != ChildrenPerNode)
+            continue;
+        const bool mayCoarsen =
+            std::all_of(children.begin(), children.end(), [&](CellIndex child) {
+                return this->isLeaf(child) && coarsenMarked[child];
+            });
+        if (mayCoarsen) {
+            this->derefine(parent);
+            changed = true;
+            coarsened = true;
+        }
+    }
+
+    if (coarsened)
+        this->renumber();
+    return changed;
 
     CIE_END_EXCEPTION_TRACING
 }

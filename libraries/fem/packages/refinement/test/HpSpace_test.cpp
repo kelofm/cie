@@ -30,27 +30,26 @@ template <unsigned Dim, class TIndex = std::uint32_t> class TestSpace {
 
     TestSpace(Tree tree, unsigned degree)
         : _tree(std::make_unique<Tree>(std::move(tree))) {
-        _degrees.assign(_tree->cellCount(), degree);
+        _tree->forEachCell([this, degree](Size cell) {
+            _tree->setDegree(cell, degree);
+        });
         this->bind();
     }
 
     TestSpace(Tree tree, std::span<const unsigned> degrees)
-        : _tree(std::make_unique<Tree>(std::move(tree)))
-        , _degrees(degrees.begin(), degrees.end()) {
+        : _tree(std::make_unique<Tree>(std::move(tree))) {
+        for (Size cell = 0; cell < degrees.size(); ++cell)
+            _tree->setDegree(cell, degrees[cell]);
         this->bind();
     }
 
     void setDegrees(std::span<const unsigned> degrees) {
-        _degrees.assign(degrees.begin(), degrees.end());
-        this->bind();
+        for (Size cell = 0; cell < degrees.size(); ++cell)
+            _tree->setDegree(cell, degrees[cell]);
+        this->rebuild();
     }
 
     void rebuild() {
-        const Size cellCount = _tree->cellCount();
-        if (_degrees.size() != cellCount) {
-            const unsigned fallback = _degrees.empty() ? 0u : _degrees.back();
-            _degrees.resize(cellCount, fallback);
-        } // if degrees size mismatch
         this->bind();
     }
 
@@ -65,7 +64,7 @@ template <unsigned Dim, class TIndex = std::uint32_t> class TestSpace {
     private:
     void bind() {
         const Size cellCount = _tree->cellCount();
-        const Size capacity = Space::requiredStorageSize(_degrees);
+        const Size capacity = Space::requiredStorageSize(*_tree);
 
         _masks.resize(cellCount);
         _locations.resize(cellCount);
@@ -75,7 +74,6 @@ template <unsigned Dim, class TIndex = std::uint32_t> class TestSpace {
 
         _space.reset();
         _space.emplace(*_tree,
-                       _degrees,
                        _masks,
                        _locations,
                        _maskStorage,
@@ -85,8 +83,6 @@ template <unsigned Dim, class TIndex = std::uint32_t> class TestSpace {
 
     private:
     std::unique_ptr<Tree> _tree;
-
-    std::vector<unsigned> _degrees;
 
     std::vector<HpMask<Dim>> _masks;
 

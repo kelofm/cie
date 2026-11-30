@@ -1,5 +1,6 @@
 // --- Internal Includes ---
 #include "poisson2D/definitions.hpp"
+#include "poisson2D/adaptivity.hpp"
 #include "poisson2D/configuration.hpp"
 #include "poisson2D/MeshData.hpp"
 #include "poisson2D/mesh.hpp"
@@ -19,6 +20,13 @@
 #include "packages/logging/inc/LoggerSingleton.hpp"
 #include "packages/logging/inc/LogBlock.hpp"
 #include "packages/io/inc/json.hpp"
+
+// --- STL Includes ---
+#include <algorithm>
+#include <cstdint>
+#include <limits>
+#include <optional>
+#include <vector>
 
 
 namespace cie::fem {
@@ -70,6 +78,50 @@ void readTesselatedDomain(
 int main(Ref<const cie::io::JSONObject> rConfiguration) {
     polynomialOrder = rConfiguration["discretization"]["functional"]["order"].as<std::size_t>();
     CIE_CHECK(polynomialOrder > 0, "functional polynomial order must be positive")
+    const auto refinementConfiguration =
+        rConfiguration["discretization"]["refinement"];
+    const bool useResidualRefinement =
+        !refinementConfiguration.is<std::nullptr_t>();
+    unsigned maxAdaptivityIterations = 1u;
+    unsigned minRefinementDepth = 0u;
+    unsigned maxRefinementDepth = 0u;
+    unsigned minPolynomialOrder = static_cast<unsigned>(polynomialOrder);
+    unsigned maxPolynomialOrder = static_cast<unsigned>(polynomialOrder);
+    Scalar refineFraction = 0.5;
+    Scalar coarsenFraction = 0.01;
+    if (useResidualRefinement) {
+        const std::string refinementType =
+            refinementConfiguration["type"].as<std::string>();
+        CIE_CHECK(refinementType == "residual",
+                  std::format("unsupported refinement strategy '{}'",
+                              refinementType))
+
+        maxAdaptivityIterations = static_cast<unsigned>(
+            refinementConfiguration["max-iterations"].as<Size>());
+        minRefinementDepth = static_cast<unsigned>(
+            refinementConfiguration["min-depth"].as<Size>());
+        maxRefinementDepth = static_cast<unsigned>(
+            refinementConfiguration["max-depth"].as<Size>());
+        minPolynomialOrder = static_cast<unsigned>(
+            refinementConfiguration["min-order"].as<Size>());
+        maxPolynomialOrder = static_cast<unsigned>(
+            refinementConfiguration["max-order"].as<Size>());
+        refineFraction =
+            refinementConfiguration["refine-fraction"].as<Scalar>();
+        coarsenFraction =
+            refinementConfiguration["coarsen-fraction"].as<Scalar>();
+
+        CIE_CHECK(minRefinementDepth <= maxRefinementDepth,
+                  "minimum refinement depth exceeds maximum depth")
+        CIE_CHECK(minPolynomialOrder <= polynomialOrder &&
+                      polynomialOrder <= maxPolynomialOrder,
+                  "initial polynomial order lies outside the configured bounds")
+        CIE_CHECK(maxPolynomialOrder <=
+                      std::numeric_limits<std::uint8_t>::max(),
+                  "polynomial-order bounds exceed the order-label representation")
+        CIE_CHECK(maxRefinementDepth <= HpTree<Dimension>::maxLevels,
+                  "maximum refinement depth exceeds the tree's encoding limit")
+    }
     Mesh mesh;
     mp::ThreadPoolBase threads;
 
@@ -157,119 +209,181 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
         domainMap,
         rConfiguration["discretization"]);
 
-    // Assign DoFs from the refinement tree. DoFs are connected across
-    // same-level interfaces; no graph traversal or ansatz matching is involved.
+    if (useResidualRefinement)
+        mesh.data().refineToMinimumDepth(minRefinementDepth);
+
+    // All finite-element objects are regenerated from the tree at the start of
+    // every iteration. Only the tree (including its p-orders) survives an
+    // adaptation pass.
     Assembler assembler;
-
-    {
-        auto logBlock = utils::LoggerSingleton::get().newBlock("assign degrees of freedom");
-        for (Ref<const Cell> rCell : mesh.data().cells())
-            assembler.addCell(rCell.id(), rCell.dofs());
-        std::cout << "assigned " << assembler.dofCount() << " DoFs\n";
-    } // assign degrees of freedom
-
-    // Construct a bounding volume hierarchy over the cells to accelerate
-    // point membership tests. Running on accelerator devices also requires
-    // - the cell data to be available in a contiguous array
-    // - the cell data to be self contained (no pointers and heap storage)
-    auto bvh = makeBoundingVolumeHierarchy(
-        mesh.data().cells(),
-        bboxBase,
-        bboxLengths);
-    const auto bvhView = bvh.makeView();
-
-    // Create empty CSR matrix
-    int rowCount, columnCount;
+    int rowCount = 0, columnCount = 0;
     DynamicArray<int> rowExtents, columnIndices;
-    DynamicArray<Scalar> entries;
-    {
-        auto logBlock = utils::LoggerSingleton::get().newBlock("compute sparsity pattern");
-        assembler.makeCSRMatrix(
-            rowCount,
-            columnCount,
-            rowExtents,
-            columnIndices,
-            entries,
-            {},
-            threads);
-    }
-    DynamicArray<Scalar> rhs(rowCount, 0.0);
-    linalg::CSRView<Scalar,int> lhs (
-        columnCount,
-        rowExtents,
-        columnIndices,
-        entries);
-
-    // Compute element contributions and assemble them into the matrix
-    integrateStiffness(
-        mesh,
-        mesh.data().cells(),
-        assembler,
-        lhs,
-        rConfiguration["discretization"]["integration"],
-        threads);
-
-    // Constraints.
+    DynamicArray<Scalar> entries, rhs;
     DynamicArray<int> constraintRowExtents, constraintColumnIndices;
-    DynamicArray<Scalar> constraintEntries, constraintGaps;
+    DynamicArray<Scalar> constraintEntries, constraintGaps, solution;
+    DynamicArray<BoundarySegment> boundarySegments;
+    std::optional<BVH> bvh;
+    std::vector<Scalar> indicators;
+    std::vector<std::uint8_t> adaptationMarkCodes;
 
-    const auto boundarySegments = integrateBoundaryConstraints(
-        mesh,
-        tesselatedBoundary,
-        assembler,
-        bvhView,
-        mesh.data().cells(),
-        lhs,
-        constraintRowExtents,
-        constraintColumnIndices,
-        constraintEntries,
-        constraintGaps,
-        threads,
-        rConfiguration["dirichlet-1d"]);
+    for (unsigned iIteration = 0u;
+         iIteration < maxAdaptivityIterations;
+         ++iIteration) {
+        auto iterationLog = utils::LoggerSingleton::get().newBlock(
+            std::format("adaptivity iteration {}", iIteration + 1u));
 
-    linalg::CSRView<Scalar,int> constraintGradients(
-        columnCount,
-        constraintRowExtents,
-        constraintColumnIndices,
-        constraintEntries);
+        mesh.data().rebuildDiscretization();
+        assembler = Assembler();
 
-    // The unconstrained system has no volumetric or Neumann loads, so its
-    // right-hand side stays empty: all loading enters through the Dirichlet
-    // constraints. The assembled constraint right-hand side (the consistent
-    // nodal loads of the prescribed boundary values) is reported as the load.
-    std::span<const Scalar> load(constraintGaps);
+        // Assign DoFs from the tree. Every object below is iteration-local;
+        // the tree is the only discretization state carried forward.
+        {
+            auto logBlock = utils::LoggerSingleton::get().newBlock(
+                "assign degrees of freedom");
+            for (Ref<const Cell> rCell : mesh.data().cells())
+                assembler.addCell(rCell.id(), rCell.dofs());
+            std::cout << "assigned " << assembler.dofCount() << " DoFs\n";
+        }
 
-    // Solve the linear system.
-    DynamicArray<Scalar> solution(rhs.size(), 0.0);
+        // Build the BVH used by embedded-boundary integration and postprocessing.
+        bvh.emplace(makeBoundingVolumeHierarchy(
+            mesh.data().cells(), bboxBase, bboxLengths));
+        const auto bvhView = bvh->makeView();
 
-    {
-        auto logBlock = utils::LoggerSingleton::get().newBlock("solve linear system");
-        solve(
-            lhs,
-            solution,
-            rhs,
-            constraintGradients,
-            constraintGaps,
+        rowExtents.clear();
+        columnIndices.clear();
+        entries.clear();
+        {
+            auto logBlock =
+                utils::LoggerSingleton::get().newBlock("compute sparsity pattern");
+            assembler.makeCSRMatrix(rowCount,
+                                    columnCount,
+                                    rowExtents,
+                                    columnIndices,
+                                    entries,
+                                    {},
+                                    threads);
+        }
+        rhs.resize(rowCount);
+        std::fill(rhs.begin(), rhs.end(), Scalar(0));
+        linalg::CSRView<Scalar, int> lhs(
+            columnCount, rowExtents, columnIndices, entries);
+
+        integrateStiffness(mesh,
+                           mesh.data().cells(),
+                           assembler,
+                           lhs,
+                           rConfiguration["discretization"]["integration"],
+                           threads);
+
+        constraintRowExtents.clear();
+        constraintColumnIndices.clear();
+        constraintEntries.clear();
+        constraintGaps.clear();
+        boundarySegments = integrateBoundaryConstraints(
+            mesh,
+            tesselatedBoundary,
             assembler,
+            bvhView,
+            mesh.data().cells(),
+            lhs,
+            constraintRowExtents,
+            constraintColumnIndices,
+            constraintEntries,
+            constraintGaps,
             threads,
-            rConfiguration["linear-system"]);
-    } // solve
+            rConfiguration["dirichlet-1d"]);
 
+        linalg::CSRView<Scalar, int> constraintGradients(
+            columnCount,
+            constraintRowExtents,
+            constraintColumnIndices,
+            constraintEntries);
+
+        // This example has no volumetric or Neumann load; loading enters via
+        // the Dirichlet constraints.
+        solution.resize(rhs.size());
+        std::fill(solution.begin(), solution.end(), Scalar(0));
+        {
+            auto logBlock =
+                utils::LoggerSingleton::get().newBlock("solve linear system");
+            solve(lhs,
+                  solution,
+                  rhs,
+                  constraintGradients,
+                  constraintGaps,
+                  assembler,
+                  threads,
+                  rConfiguration["linear-system"]);
+        }
+
+        if (!useResidualRefinement) {
+            indicators.clear();
+            adaptationMarkCodes.clear();
+            break;
+        }
+
+        indicators = computeResidualIndicators(mesh, solution);
+        const HpAdaptationPlan plan = makeResidualAdaptationPlan(
+            mesh.data(),
+            indicators,
+            refineFraction,
+            coarsenFraction,
+            minRefinementDepth,
+            maxRefinementDepth);
+        adaptationMarkCodes = makeAdaptationMarkCodes(plan);
+
+        Size refineMarkCount = 0;
+        Size coarsenMarkCount = 0;
+        Scalar indicatorNormSquared = 0;
+        for (const Scalar indicator : indicators)
+            indicatorNormSquared += indicator * indicator;
+        for (const HpAdaptationMark& mark : plan.marks()) {
+            refineMarkCount +=
+                mark.action == HpAdaptationAction::HRefine ? 1u : 0u;
+            coarsenMarkCount +=
+                mark.action == HpAdaptationAction::HCoarsen ? 1u : 0u;
+        }
+        std::cout << "residual indicator norm "
+                  << std::sqrt(indicatorNormSquared) << ", h-refine marks "
+                  << refineMarkCount << ", h-coarsen marks " << coarsenMarkCount
+                  << '\n';
+
+        const bool reachedIterationLimit =
+            iIteration + 1u == maxAdaptivityIterations;
+        if (!plan.hasChanges() || reachedIterationLimit)
+            break;
+
+        if (!mesh.data().tree().applyAdaptationPlan(plan,
+                                                    minRefinementDepth,
+                                                    maxRefinementDepth,
+                                                    minPolynomialOrder,
+                                                    maxPolynomialOrder))
+            break;
+    }
+
+    // The final iteration's sparse arrays, constraints, solution, cells, and
+    // indicators remain alive for postprocessing.
+    linalg::CSRView<Scalar, int> lhs(
+        columnCount, rowExtents, columnIndices, entries);
+    const std::span<const Scalar> load(constraintGaps);
+    CIE_CHECK(bvh.has_value(), "Adaptivity loop did not produce a solution")
     {
         auto logBlock = utils::LoggerSingleton::get().newBlock("postprocess");
-        postprocess(
-            bboxBase,
-            bboxLengths,
-            lhs,
-            solution,
-            rhs,
-            load,
-            mesh,
-            bvh,
-            boundarySegments,
-            assembler,
-            rConfiguration,
-            threads);
+        postprocess(bboxBase,
+                    bboxLengths,
+                    lhs,
+                    solution,
+                    rhs,
+                    load,
+                    indicators,
+                    adaptationMarkCodes,
+                    mesh,
+                    bvh.value(),
+                    boundarySegments,
+                    assembler,
+                    rConfiguration,
+                    threads);
     }
 
     return 0;

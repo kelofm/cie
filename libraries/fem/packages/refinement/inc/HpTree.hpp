@@ -3,6 +3,7 @@
 
 // --- FEM Includes ---
 #include "packages/graph/inc/BoundaryID.hpp"
+#include "packages/refinement/inc/HpAdaptation.hpp"
 #include "packages/refinement/inc/HpNode.hpp"
 
 // --- GEO Includes ---
@@ -23,9 +24,11 @@ namespace cie::fem {
 
 /// @brief Forest of isotropic hp-refinement trees.
 /// @details Every base cell owns one @ref utils::ContiguousTree rooted at its
-///          level-0 cell. All structural data is kept in the trees; hp data
-///          (masks, dofs, ...) is expected to live in arrays owned by the
-///          caller and rebuilt after each adaptation pass.
+///          level-0 cell. Topology and the isotropic polynomial degree are the
+///          canonical discretization state; masks and global DoFs are derived
+///          arrays rebuilt after each adaptation pass. Splitting inherits the
+///          parent's degree into its children, while derefinement preserves the
+///          degree already stored on the parent.
 ///
 ///          Regardless of the underlying tree layout, the public API addresses
 ///          cells through a dense @ref CellIndex. Splitting a cell appends the
@@ -138,6 +141,10 @@ template <unsigned Dim, concepts::Integer TIndex = std::uint32_t> class HpTree {
 
     [[nodiscard]] unsigned getLevel(CellIndex cell) const;
 
+    [[nodiscard]] unsigned getDegree(CellIndex cell) const;
+
+    void setDegree(CellIndex cell, unsigned degree);
+
     /// @brief Encode the path from the base cell root to @p cell.
     /// @details The local child index of level @p k occupies bits
     ///          \f$[(k-1)d, kd)\f$; the deepest child is stored in the lowest bits.
@@ -159,6 +166,13 @@ template <unsigned Dim, concepts::Integer TIndex = std::uint32_t> class HpTree {
     /// @brief Erase all descendants of a non-leaf cell, making it a leaf again.
     /// @details The indices of all erased descendants become invalid.
     void derefine(CellIndex cell);
+
+    /// @brief Apply an adaptation plan to the tree's canonical h/p state.
+    [[nodiscard]] bool applyAdaptationPlan(const HpAdaptationPlan& rPlan,
+                                           unsigned minDepth,
+                                           unsigned maxDepth,
+                                           unsigned minDegree,
+                                           unsigned maxDegree);
 
     /// @param boundary face of the base cell, identified by its coordinate axis
     ///        and direction.

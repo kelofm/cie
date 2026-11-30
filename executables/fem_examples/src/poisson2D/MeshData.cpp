@@ -186,17 +186,31 @@ void MeshData::setBaseCorners(std::vector<Corners> baseCorners) {
 
 void MeshData::buildSpace(Tree tree, unsigned degree) {
     _tree = std::make_unique<Tree>(std::move(tree));
-    _degree = degree;
-    this->rebuildDiscretization();
+    _tree->forEachCell(
+        [this, degree](Size cell) { _tree->setDegree(cell, degree); });
+}
+
+void MeshData::refineToMinimumDepth(unsigned minDepth) {
+    CIE_CHECK(_tree != nullptr, "The mesh has no refinement tree")
+
+    while (true) {
+        std::vector<Size> toSplit;
+        _tree->forEachLeaf([&](Size cell) {
+            if (_tree->getLevel(cell) < minDepth)
+                toSplit.push_back(cell);
+        });
+        if (toSplit.empty())
+            break;
+        for (const Size cell : toSplit)
+            _tree->split(cell);
+    }
 }
 
 void MeshData::rebuildDiscretization() {
     CIE_CHECK(_tree != nullptr, "The mesh has no refinement tree")
 
     const Size cellCount = _tree->cellCount();
-    _degrees.assign(cellCount, _degree);
-
-    const Size capacity = Space::requiredStorageSize(_degrees);
+    const Size capacity = Space::requiredStorageSize(*_tree);
     _masks.resize(cellCount);
     _locations.resize(cellCount);
     _maskStorage.assign(cellCount * capacity, std::uint8_t(0));
@@ -205,7 +219,6 @@ void MeshData::rebuildDiscretization() {
 
     _space.reset();
     _space.emplace(*_tree,
-                   _degrees,
                    _masks,
                    _locations,
                    _maskStorage,
@@ -232,50 +245,6 @@ void MeshData::buildElementsAndCells() {
         rCell.data() = Scalar(1);
         _cellOrdinal[rCell.treeCell()] = iCell;
     } // for iCell
-}
-
-void MeshData::refineLeaves(Ref<const std::function<bool(Size)>> rPredicate,
-                            unsigned maxLevel) {
-    CIE_CHECK(_tree != nullptr, "The mesh has no refinement tree")
-
-    bool changed = true;
-    while (changed) {
-        changed = false;
-        std::vector<Size> toSplit;
-        _tree->forEachLeaf([&] (Size cell) {
-            if (_tree->getLevel(cell) < maxLevel && rPredicate(cell))
-                toSplit.push_back(cell);
-        });
-
-        for (const Size cell : toSplit) {
-            _tree->split(cell);
-            changed = true;
-        }
-    } // while changed
-
-    this->rebuildDiscretization();
-}
-
-void MeshData::derefineLeaves(
-    Ref<const std::function<bool(Size)>> rPredicate) {
-    CIE_CHECK(_tree != nullptr, "The mesh has no refinement tree")
-
-    std::vector<Size> toDerefine;
-    _tree->forEachCell([&] (Size cell) {
-        if (!_tree->isLeaf(cell) && rPredicate(cell))
-            toDerefine.push_back(cell);
-    });
-
-    for (const Size cell : toDerefine) {
-        if (!_tree->isValid(cell) || _tree->isLeaf(cell))
-            continue;
-        _tree->derefine(cell);
-    }
-
-    if (!toDerefine.empty()) {
-        _tree->renumber();
-        this->rebuildDiscretization();
-    }
 }
 
 MeshData::Tree& MeshData::tree() {

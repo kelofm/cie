@@ -102,16 +102,13 @@ class HpSpace {
 
     /// @brief Build a non-owning DoF assignment view over external arrays.
     /// @param rTree refinement tree owned by the caller.
-    /// @param degrees isotropic polynomial degree of every cell; must have
-    ///        @ref Tree::cellCount entries. The span is stored, not copied.
     /// @param masks one mask view per cell.
     /// @param locations one location-matrix view per cell.
     /// @param maskStorage contiguous backing storage for all mask entries.
     /// @param locationStorage contiguous backing storage for all location
     ///        entries. Both storages must be large enough for
-    ///        `cellCount * requiredStorageSize(degrees)` entries.
+    ///        `cellCount * requiredStorageSize(tree)` entries.
     HpSpace(Ref<const Tree> rTree,
-            std::span<unsigned> degrees,
             std::span<Mask> masks,
             std::span<LocationMatrix> locations,
             std::span<std::uint8_t> maskStorage,
@@ -123,19 +120,11 @@ class HpSpace {
     CIE_DEFINE_CLASS_DEFAULT_COPIES(HpSpace)
 
     /// @brief Number of entries each cell's mask/location matrix may occupy.
-    [[nodiscard]] static Size
-    requiredStorageSize(std::span<const unsigned> degrees) noexcept;
+    [[nodiscard]] static Size requiredStorageSize(Ref<const Tree> rTree);
 
     /// @brief Recompute masks, location matrices, and DoFs.
-    /// @details Must be called after changing the tree or the degrees.
+    /// @details Must be called after changing the tree or its degrees.
     void rebuild();
-
-    /// @brief Copy degrees into the externally owned degree array.
-    /// @details The size must match @ref cellCount.
-    void setDegrees(std::span<const unsigned> degrees);
-
-    /// @brief Set the isotropic degree of a single cell.
-    void setDegree(CellIndex cell, unsigned degree);
 
     [[nodiscard]] const Tree& tree() const;
 
@@ -188,8 +177,6 @@ class HpSpace {
 
     private:
     Ptr<const Tree> _pTree = nullptr;
-
-    std::span<unsigned> _degrees;
 
     std::span<Mask> _masks;
 

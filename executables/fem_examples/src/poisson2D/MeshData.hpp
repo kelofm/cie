@@ -14,7 +14,6 @@
 #include "packages/io/inc/json.hpp"
 
 // --- STL Includes ---
-#include <functional>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -62,15 +61,11 @@ class MeshData {
     /// @brief Take ownership of the refinement tree and rebuild everything.
     void buildSpace(Tree tree, unsigned degree);
 
+    /// @brief Refine leaves until all levels meet the configured lower bound.
+    void refineToMinimumDepth(unsigned minDepth);
+
     /// @brief Rebuild DoF assignment, elements, and cells after tree changes.
     void rebuildDiscretization();
-
-    /// @brief Split qualifying leaves up to @p maxLevel and rebuild.
-    void refineLeaves(Ref<const std::function<bool(Size)>> rPredicate,
-                      unsigned maxLevel);
-
-    /// @brief Derefine qualifying non-leaf cells, renumber, and rebuild.
-    void derefineLeaves(Ref<const std::function<bool(Size)>> rPredicate);
 
     [[nodiscard]] Tree& tree();
 
@@ -124,11 +119,7 @@ class MeshData {
 
     std::unique_ptr<Tree> _tree;
 
-    unsigned _degree = 0u;
-
     std::vector<Corners> _baseCorners;
-
-    std::vector<unsigned> _degrees;
 
     std::vector<HpMask<Dimension>> _masks;
 
