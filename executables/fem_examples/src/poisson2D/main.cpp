@@ -249,7 +249,6 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
         std::fill(rhs.begin(), rhs.end(), Scalar(0));
         linalg::CSRView<Scalar, int> lhs(
             columnCount, rowExtents, columnIndices, entries);
-
         integrateStiffness(mesh,
                            mesh.data().cells(),
                            assembler,
@@ -274,7 +273,6 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
                                          constraintGaps,
                                          threads,
                                          rConfiguration["dirichlet-1d"]);
-
         linalg::CSRView<Scalar, int> constraintGradients(
             columnCount,
             constraintRowExtents,

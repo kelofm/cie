@@ -89,5 +89,4 @@ template <class TMeshData, class TScalar> class HpRefinementStrategy {
              std::span<const TScalar> indicators,
              const HpRefinementParameters& rParameters) const = 0;
 };
-
 } // namespace cie::fem

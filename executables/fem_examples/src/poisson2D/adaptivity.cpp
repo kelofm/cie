@@ -130,7 +130,7 @@ std::vector<Scalar> computePoissonIndicators(Ref<const MeshData> rMeshData,
         std::array<Size, Dimension> extents{};
 
         for (unsigned axis = 0; axis < Dimension; ++axis) {
-            basisSets[axis] = rAnsatz.ansatzSet();
+            basisSets[axis] = rAnsatz.ansatzSet(axis);
             extents[axis] = basisSets[axis].size();
             secondDerivativeSets[axis].reserve(extents[axis]);
             basisValues[axis].resize(extents[axis]);
