@@ -2,7 +2,7 @@
     "domains": [
         {
             "type": "default",
-            "scale": 1e-06
+            "scale": 1e-6
         },
         {
             "type": "tesselated",
@@ -14,18 +14,20 @@
         "penalty-factor": 1,
         "integration": {
             "template": {
-                "order": 7,
+                "order": 5,
                 "type": "gauss-legendre-quadrature"
             },
-            "type": "kd-tree-quadrature"
+            "type": "kd-tree-quadrature",
+            "max-tree-depth" : 12,
+            "min-domain-norm" : 1e-16
         },
         "lhs-integrand": {
-            "batch-size": 10000.0,
+            "batch-size": 1e6,
             "max-tile-sizes": null,
             "verbosity": 3
         },
         "rhs-integrand": {
-            "batch-size": 10000.0,
+            "batch-size": 1e6,
             "max-tile-sizes": null,
             "verbosity": 3
         }
@@ -33,14 +35,14 @@
     "discretization": {
         "functional": {
             "type": "legendre",
-            "order": 5
+            "order": 3
         },
         "refinement": {
             "type": "residual-flux-jump",
             "coarsen-fraction": 0.01,
             "flux-jump-weight": 1.0,
-            "max-depth": 5,
-            "max-iterations": 10,
+            "max-depth": 8,
+            "max-iterations": 12,
             "max-order": 7,
             "min-depth": 0,
             "min-order": 1,
@@ -49,19 +51,19 @@
         "geometric": {
             "type": "cartesian-grid-2d",
             "resolution": [
-                15.0,
-                15.0
+                10,
+                10
             ],
             "discard-default-cells": true
         },
         "integration": {
             "type": "kd-tree-quadrature",
-            "batch-size": 1000000.0,
+            "batch-size": 1e6,
             "max-tile-sizes": null,
             "device": "host",
             "verbosity": 3,
             "template": {
-                "order": 6,
+                "order": 4,
                 "type": "gauss-legendre-quadrature"
             }
         },
@@ -83,7 +85,7 @@
         "write-unconstrained-lhs": null,
         "solver": {
             "type": "augmented-lagrange",
-            "penalty-factor": 1e8,
+            "penalty-factor": 1e9,
             "max-iterations": 1e2,
             "absolute-residual": 1e-06,
             "relative-residual": 1e-06,

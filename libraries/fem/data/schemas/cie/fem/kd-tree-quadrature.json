@@ -26,7 +26,7 @@
         "min-domain-norm" : {
             "type" : "number",
             "minimum" : 0,
-            "default" : 1e-10,
+            "default" : 1e-14,
             "description" : "Minimum size of the subcell's domain to generate quadrature points for."
         }
     },
@@ -38,7 +38,7 @@
         },
         "min-tree-depth" : 0,
         "max-tree-depth" : 6,
-        "min-domain-norm" : 1e-10
+        "min-domain-norm" : 1e-14
     },
     "required" : ["type"]
 }
