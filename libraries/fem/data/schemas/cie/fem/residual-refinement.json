@@ -1,0 +1,52 @@
+{
+    "$id" : "/cie/fem/residual-refinement",
+    "additionalProperties" : false,
+    "description" : "Residual-driven h-refinement with sibling-based coarsening.",
+    "properties" : {
+        "type" : {
+            "const" : "residual"
+        },
+        "max-iterations" : {
+            "default" : 3,
+            "minimum" : 1,
+            "type" : "integer"
+        },
+        "min-depth" : {
+            "default" : 0,
+            "minimum" : 0,
+            "type" : "integer"
+        },
+        "max-depth" : {
+            "default" : 2,
+            "minimum" : 0,
+            "type" : "integer"
+        },
+        "min-order" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+        },
+        "max-order" : {
+            "default" : 12,
+            "maximum" : 255,
+            "minimum" : 1,
+            "type" : "integer"
+        },
+        "refine-fraction" : {
+            "default" : 0.5,
+            "exclusiveMinimum" : 0,
+            "maximum" : 1,
+            "type" : "number"
+        },
+        "coarsen-fraction" : {
+            "default" : 0.01,
+            "exclusiveMaximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+        }
+    },
+    "required" : [
+        "type"
+    ],
+    "type" : "object"
+}

@@ -79,7 +79,7 @@ template <unsigned Dim,
           maths::SpatialTransform TSpatialTransform,
           class TData>
 void HpCell<Dim, TValue, TSpatialTransform, TData>::computeBoundingBoxImpl(
-    Ref<BoundingBox> rBox) noexcept {
+    Ref<BoundingBox> rBox) const noexcept {
     typename BoundingBox::Point opposite;
     StaticArray<ParametricCoordinate<TValue>, Dim> localCorner;
     StaticArray<PhysicalCoordinate<TValue>, Dim> globalCorner;

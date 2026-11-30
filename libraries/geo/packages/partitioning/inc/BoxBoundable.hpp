@@ -6,59 +6,47 @@
 // --- Internal Includes ---
 #include "packages/partitioning/inc/AABBox.hpp"
 
-
 namespace cie::geo {
-
 
 /// @ingroup geo
 template <Size Dimension, concepts::Numeric TCoordinate>
-class BoxBoundable : public Traits<Dimension,TCoordinate>
-{
-public:
-    using BoundingBox = AABBox<Dimension,TCoordinate>;
+class BoxBoundable : public Traits<Dimension, TCoordinate> {
+    public:
+    using BoundingBox = AABBox<Dimension, TCoordinate>;
 
-public:
+    public:
     BoxBoundable() noexcept;
 
     virtual ~BoxBoundable() = default;
 
-    const BoundingBox& boundingBox() noexcept;
+    const BoundingBox& boundingBox() const noexcept;
 
-protected:
+    protected:
     /// @brief Set flag indicating that the bounding box should be recomputed.
     void geometryChanged() noexcept;
 
-    void computeBoundingBox();
+    void computeBoundingBox() const;
 
-    virtual void computeBoundingBoxImpl(BoundingBox& rBox) noexcept = 0;
+    virtual void computeBoundingBoxImpl(BoundingBox& rBox) const noexcept = 0;
 
-private:
-    BoundingBox _boundingBox;
+    private:
+    mutable BoundingBox _boundingBox;
 
-    bool _recomputeBoundingBox;
+    mutable bool _recomputeBoundingBox;
 };
 
-
 } // namespace cie::geo
-
-
 
 /* --- Concepts --- */
 
 namespace cie::concepts {
 
-
 template <class T>
-concept HasBoundingBox
-= requires (T instance)
-{
+concept HasBoundingBox = requires(T instance) {
     typename T::BoundingBox;
-    {instance.boundingBox()};
+    { instance.boundingBox() };
 };
 
-
 } // namespace cie::concepts
-
-
 
 #include "packages/partitioning/impl/BoxBoundable_impl.hpp"

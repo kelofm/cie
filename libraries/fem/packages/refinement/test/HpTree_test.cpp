@@ -40,10 +40,12 @@ CIE_TEST_CASE("HpTree", "[refinement]") {
         Tree tree(1);
 
         const Cell root = tree.rootCell(0);
+        tree.setDegree(root, 4u);
         const Cell iChild = tree.split(root);
 
         CIE_TEST_CHECK(tree.isValid(root));
         CIE_TEST_CHECK(!tree.isLeaf(root));
+        CIE_TEST_CHECK(tree.getDegree(root) == 4u);
         CIE_TEST_CHECK(tree.cellCount() == 5);
         CIE_TEST_CHECK(tree.leafCount() == 4);
 
@@ -51,6 +53,7 @@ CIE_TEST_CASE("HpTree", "[refinement]") {
             const Cell child = iChild + iChildLocal;
             CIE_TEST_CHECK(tree.isLeaf(child));
             CIE_TEST_CHECK(tree.getLevel(child) == 1);
+            CIE_TEST_CHECK(tree.getDegree(child) == 4u);
             CIE_TEST_CHECK(tree.getTrace(child) == iChildLocal);
 
             const auto box = tree.getReferenceBox(child);
@@ -91,6 +94,35 @@ CIE_TEST_CASE("HpTree", "[refinement]") {
         const auto center = tree.getCenter(grandChild);
         CIE_TEST_CHECK(center[0] == Approx(0.375));
         CIE_TEST_CHECK(center[1] == Approx(0.375));
+    }
+
+    CIE_TEST_SECTION("Leaf descendants") {
+        CIE_TEST_CASE_INIT("HpTree - Leaf descendants")
+        Tree tree(1);
+        const Cell root = tree.rootCell(0);
+        const Cell firstChild = tree.split(root);
+        tree.split(firstChild);
+
+        Size rootLeafCount = 0;
+        tree.forEachLeafDescendant(root, [&](Cell leaf) {
+            CIE_TEST_CHECK(tree.isLeaf(leaf));
+            ++rootLeafCount;
+        });
+        CIE_TEST_CHECK(rootLeafCount == 7);
+
+        Size refinedChildLeafCount = 0;
+        tree.forEachLeafDescendant(firstChild, [&](Cell leaf) {
+            CIE_TEST_CHECK(tree.isLeaf(leaf));
+            ++refinedChildLeafCount;
+        });
+        CIE_TEST_CHECK(refinedChildLeafCount == 4);
+
+        Size leafCount = 0;
+        tree.forEachLeafDescendant(firstChild + 1, [&](Cell leaf) {
+            CIE_TEST_CHECK(leaf == firstChild + 1);
+            ++leafCount;
+        });
+        CIE_TEST_CHECK(leafCount == 1);
     }
 
     CIE_TEST_SECTION("Three dimensions") {
@@ -262,8 +294,10 @@ CIE_TEST_CASE("HpTree", "[refinement]") {
         Tree tree(1);
 
         const Cell root = tree.rootCell(0);
+        tree.setDegree(root, 3u);
         const Cell iChild = tree.split(root);
         tree.split(iChild);
+        tree.setDegree(iChild, 5u);
 
         CIE_TEST_CHECK(tree.leafCount() == 7);
 
@@ -272,6 +306,7 @@ CIE_TEST_CASE("HpTree", "[refinement]") {
         CIE_TEST_CHECK(tree.cellCount() == 1);
         CIE_TEST_CHECK(tree.leafCount() == 1);
         CIE_TEST_CHECK(tree.isLeaf(root));
+        CIE_TEST_CHECK(tree.getDegree(root) == 3u);
         CIE_TEST_CHECK(!tree.isValid(iChild));
 
         tree.renumber();
@@ -288,6 +323,50 @@ CIE_TEST_CASE("HpTree", "[refinement]") {
         const Cell child = iNewChild + 1;
         const Cell left = tree.getNeighbor(child, BoundaryID(0, false));
         CIE_TEST_CHECK(left == iNewChild);
+    }
+
+    CIE_TEST_SECTION("Adaptation plan and inherited polynomial degree") {
+        Tree tree(1);
+        const Cell root = tree.rootCell(0);
+        tree.setDegree(root, 3u);
+
+        const HpAdaptationPlan refinePlan(
+            {HpAdaptationMark{root, HpAdaptationAction::HRefine, 0u}});
+        CIE_TEST_CHECK(tree.applyAdaptationPlan(refinePlan, 0u, 2u, 1u, 5u));
+
+        const Cell firstChild = root + 1u;
+        CIE_TEST_CHECK(tree.leafCount() == 4u);
+        CIE_TEST_CHECK(tree.getDegree(firstChild) == 3u);
+
+        const HpAdaptationPlan pPlan(
+            {HpAdaptationMark{firstChild, HpAdaptationAction::PIncrease, 4u}});
+        CIE_TEST_CHECK(tree.applyAdaptationPlan(pPlan, 0u, 2u, 1u, 5u));
+        CIE_TEST_CHECK(tree.getDegree(firstChild) == 4u);
+
+        const Cell firstGrandchild = tree.split(firstChild);
+        CIE_TEST_CHECK(tree.getDegree(firstGrandchild) == 4u);
+
+        std::vector<HpAdaptationMark> coarsenMarks;
+        tree.forEachCell([&](Cell cell) {
+            if (tree.getParent(cell) == firstChild && tree.isLeaf(cell))
+                coarsenMarks.push_back(
+                    HpAdaptationMark{cell, HpAdaptationAction::HCoarsen, 0u});
+        });
+        const HpAdaptationPlan coarsenPlan(std::move(coarsenMarks));
+        CIE_TEST_CHECK(tree.applyAdaptationPlan(coarsenPlan, 0u, 2u, 1u, 5u));
+        CIE_TEST_CHECK(tree.isLeaf(firstChild));
+        CIE_TEST_CHECK(tree.getDegree(firstChild) == 4u);
+
+        coarsenMarks.clear();
+        tree.forEachCell([&](Cell cell) {
+            if (tree.getParent(cell) == root && tree.isLeaf(cell))
+                coarsenMarks.push_back(
+                    HpAdaptationMark{cell, HpAdaptationAction::HCoarsen, 0u});
+        });
+        CIE_TEST_CHECK(tree.applyAdaptationPlan(
+            HpAdaptationPlan(std::move(coarsenMarks)), 0u, 2u, 1u, 5u));
+        CIE_TEST_CHECK(tree.isLeaf(root));
+        CIE_TEST_CHECK(tree.getDegree(root) == 3u);
     }
 }
 

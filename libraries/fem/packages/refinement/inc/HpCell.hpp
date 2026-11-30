@@ -106,7 +106,7 @@ class HpCell final : public geo::BoxBoundable<Dim, TValue>,
     [[nodiscard]] bool at(Point point) const;
 
     protected:
-    void computeBoundingBoxImpl(Ref<BoundingBox> rBox) noexcept override;
+    void computeBoundingBoxImpl(Ref<BoundingBox> rBox) const noexcept override;
 
     private:
     ActiveMask _activeMask;

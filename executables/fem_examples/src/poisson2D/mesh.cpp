@@ -329,7 +329,8 @@ void generateMesh(
             std::move(tree),
             static_cast<unsigned>(polynomialOrder));
 
-        std::cout << "generated " << rMesh.data().cells().size() << " cells\n";
+        std::cout << "generated " << rMesh.data().tree().leafCount()
+                  << " base cells in the refinement tree\n";
 }
 
 

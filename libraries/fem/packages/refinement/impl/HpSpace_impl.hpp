@@ -132,14 +132,12 @@ Ref<Size> HpLocationMatrix<Dim>::at(Ref<const Extents> rIndex) noexcept {
 
 template <unsigned Dim, concepts::Integer TIndex>
 HpSpace<Dim, TIndex>::HpSpace(Ref<const Tree> rTree,
-                              std::span<unsigned> degrees,
                               std::span<Mask> masks,
                               std::span<LocationMatrix> locations,
                               std::span<std::uint8_t> maskStorage,
                               std::span<Size> locationStorage,
                               std::span<std::uint8_t> dofOrderStorage)
     : _pTree(&rTree)
-    , _degrees(degrees)
     , _masks(masks)
     , _locations(locations)
     , _maskStorage(maskStorage)
@@ -160,11 +158,11 @@ Size HpSpace<Dim, TIndex>::cellCount() const {
 }
 
 template <unsigned Dim, concepts::Integer TIndex>
-Size HpSpace<Dim, TIndex>::requiredStorageSize(
-    std::span<const unsigned> degrees) noexcept {
+Size HpSpace<Dim, TIndex>::requiredStorageSize(Ref<const Tree> rTree) {
     unsigned maxDegree = 0;
-    for (const unsigned degree : degrees)
-        maxDegree = std::max(maxDegree, degree);
+    rTree.forEachCell([&](CellIndex cell) {
+        maxDegree = std::max(maxDegree, rTree.getDegree(cell));
+    });
 
     Size size = 1;
     for (unsigned axis = 0; axis < Dim; ++axis)
@@ -180,22 +178,8 @@ Size HpSpace<Dim, TIndex>::leafCount() const {
 }
 
 template <unsigned Dim, concepts::Integer TIndex>
-void HpSpace<Dim, TIndex>::setDegrees(std::span<const unsigned> degrees) {
-    CIE_CHECK(degrees.size() == _degrees.size(),
-              "The degree array must match the number of cells")
-    std::copy(degrees.begin(), degrees.end(), _degrees.begin());
-}
-
-template <unsigned Dim, concepts::Integer TIndex>
-void HpSpace<Dim, TIndex>::setDegree(CellIndex cell, unsigned degree) {
-    CIE_OUT_OF_RANGE_CHECK(cell < _degrees.size())
-    _degrees[cell] = degree;
-}
-
-template <unsigned Dim, concepts::Integer TIndex>
 unsigned HpSpace<Dim, TIndex>::degree(CellIndex cell) const {
-    CIE_OUT_OF_RANGE_CHECK(cell < _degrees.size())
-    return _degrees[cell];
+    return this->tree().getDegree(cell);
 }
 
 template <unsigned Dim, concepts::Integer TIndex>
@@ -303,10 +287,6 @@ void HpSpace<Dim, TIndex>::rebuild() {
               "HpSpace requires a compact cell numbering; call "
               "HpTree::renumber after derefinement")
 
-    CIE_CHECK(_degrees.size() == cellCount,
-              std::format("expecting {} degrees, but got {}",
-                          cellCount,
-                          _degrees.size()))
     CIE_CHECK(
         _masks.size() == cellCount,
         std::format("expecting {} masks, but got {}", cellCount, _masks.size()))
@@ -315,7 +295,7 @@ void HpSpace<Dim, TIndex>::rebuild() {
                           cellCount,
                           _locations.size()))
 
-    const Size capacity = HpSpace::requiredStorageSize(_degrees);
+    const Size capacity = HpSpace::requiredStorageSize(this->tree());
     CIE_CHECK(_maskStorage.size() >= cellCount * capacity,
               std::format("mask storage needs at least {} entries, but got {}",
                           cellCount * capacity,
@@ -374,7 +354,7 @@ void HpSpace<Dim, TIndex>::buildMasks() {
             return;
         } // if non-leaf
 
-        const unsigned degree = _degrees[cell];
+        const unsigned degree = this->tree().getDegree(cell);
         const Size extent = static_cast<Size>(degree) + 1;
 
         std::array<Size, Dim> extents;

@@ -15,7 +15,8 @@ namespace cie::fem {
 /// @details Siblings are stored contiguously by @ref utils::ContiguousTree,
 ///          so a node only stores the index of its parent and the begin of its
 ///          child block. The level is cached to avoid repeated parent walks.
-///          All hp-specific data (masks, dofs, ...) is kept outside the tree.
+///          The isotropic polynomial degree is stored with each node; masks and
+///          global DoFs are derived data kept outside the tree.
 /// @tparam Dim number of spatial dimensions.
 /// @tparam TIndex integer type used to address nodes within a single base cell.
 template <unsigned Dim, concepts::Integer TIndex = std::uint32_t> class HpNode {
@@ -34,7 +35,7 @@ template <unsigned Dim, concepts::Integer TIndex = std::uint32_t> class HpNode {
     HpNode() noexcept;
 
     /// @brief Construct a live node.
-    HpNode(Index parent, unsigned level) noexcept;
+    HpNode(Index parent, unsigned level, unsigned degree = 0u) noexcept;
 
     /// @brief Construct the root node of a refinement tree.
     static HpNode makeRoot() noexcept;
@@ -57,6 +58,10 @@ template <unsigned Dim, concepts::Integer TIndex = std::uint32_t> class HpNode {
 
     void setLevel(unsigned level) noexcept;
 
+    [[nodiscard]] unsigned getDegree() const noexcept;
+
+    void setDegree(unsigned degree) noexcept;
+
     private:
     static constexpr inline const std::uint8_t nullFlag = 0x1u;
 
@@ -66,6 +71,8 @@ template <unsigned Dim, concepts::Integer TIndex = std::uint32_t> class HpNode {
     Index _childBegin;
 
     std::uint8_t _level;
+
+    unsigned _degree;
 
     std::uint8_t _flags;
 }; // class HpNode
