@@ -9,6 +9,7 @@
 #include "packages/io/inc/GraphML.hpp"
 #include "packages/refinement/inc/HpCellFactory.hpp"
 #include "packages/refinement/inc/HpSpace.hpp"
+#include "packages/partitioning/inc/StaticBVH.hpp"
 
 // --- Utility Includes ---
 #include "packages/io/inc/json.hpp"
@@ -38,6 +39,8 @@ class MeshData {
                                   CellData>;
 
     using Corners = typename Factory::Corners;
+
+    using DomainTriangleIndex = geo::StaticBVH<Scalar, Dimension>;
 
     MeshData();
 
@@ -99,12 +102,22 @@ class MeshData {
     [[nodiscard]] constexpr std::span<Cell> cells() noexcept { return _cells; }
 
     private:
+    struct DomainTriangle {
+        std::array<Scalar, 3 * Dimension> vertices;
+        DomainData domain;
+        std::size_t priority;
+    };
+
     void buildElementsAndCells();
 
     private:
     std::vector<QuadraturePoint<Dimension, Scalar, Scalar>> _quadraturePointSet;
 
     std::vector<std::pair<DomainData, std::vector<Scalar>>> _domainTriangles;
+
+    std::vector<DomainTriangle> _domainTrianglePrimitives;
+
+    DomainTriangleIndex _domainTriangleIndex;
 
     std::vector<std::pair<DomainData, Scalar>> _domainMap;
 

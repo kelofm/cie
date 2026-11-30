@@ -229,9 +229,7 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
         }
 
         // Build the BVH used by embedded-boundary integration and postprocessing.
-        bvh.emplace(makeBoundingVolumeHierarchy(
-            mesh.data().cells(), bboxBase, bboxLengths));
-        const auto bvhView = bvh->makeView();
+        bvh.emplace(makeBoundingVolumeHierarchy(mesh.data().cells()));
 
         rowExtents.clear();
         columnIndices.clear();
@@ -267,7 +265,7 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
             integrateBoundaryConstraints(mesh,
                                          tesselatedBoundary,
                                          assembler,
-                                         bvhView,
+                                         bvh.value(),
                                          mesh.data().cells(),
                                          lhs,
                                          constraintRowExtents,

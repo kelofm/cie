@@ -11,28 +11,34 @@
 #include "packages/numeric/inc/QuadraturePointFactory.hpp"
 
 // --- GEO Includes ---
-#include "packages/partitioning/inc/AABBoxNode.hpp"
+#include "packages/partitioning/inc/StaticBVH.hpp"
 
 // --- Utility Includes ---
 #include "packages/io/inc/json.hpp"
 
-
 namespace cie::fem {
 
-
 /// @brief Data structure unique to the triangulated, immersed boundary cells.
-class BoundaryCell : public CellBase<1,Scalar,maths::AffineEmbedding<Scalar,1u,Dimension>,void,Dimension> {
-public:
-    using Base = CellBase<1,Scalar,maths::AffineEmbedding<Scalar,1u,Dimension>,void,Dimension>;
+class BoundaryCell
+    : public CellBase<1,
+                      Scalar,
+                      maths::AffineEmbedding<Scalar, 1u, Dimension>,
+                      void,
+                      Dimension> {
+    public:
+    using Base = CellBase<1,
+                          Scalar,
+                          maths::AffineEmbedding<Scalar, 1u, Dimension>,
+                          void,
+                          Dimension>;
 
     using Base::Base;
 
-    BoundaryCell(
-        unsigned id,
-        std::size_t ansatzID,
-        RightRef<typename Base::SpatialTransform> rEmbedding,
-        Ref<const std::array<Scalar,2>> state,
-        Ref<const Cell> rCell) noexcept;
+    BoundaryCell(unsigned id,
+                 std::size_t ansatzID,
+                 RightRef<typename Base::SpatialTransform> rEmbedding,
+                 Ref<const std::array<Scalar, 2>> state,
+                 Ref<const Cell> rCell) noexcept;
 
     [[nodiscard]] Ref<const Cell> getEmbeddingCell() const noexcept {
         return *_pCell;
@@ -42,75 +48,63 @@ public:
         return _pCell->activeContext();
     }
 
-    [[nodiscard]] constexpr std::span<const Scalar,2> state() const noexcept {
-        return std::span<const Scalar,2>(_state.data(), 2);
+    [[nodiscard]] constexpr std::span<const Scalar, 2> state() const noexcept {
+        return std::span<const Scalar, 2>(_state.data(), 2);
     }
 
-private:
+    private:
     Ptr<const Cell> _pCell;
 
-    std::array<Scalar,2> _state;
+    std::array<Scalar, 2> _state;
 }; // class BoundaryCell
 
-
 class BoundaryMeshData {
-public:
+    public:
     BoundaryMeshData() noexcept = default;
 
     BoundaryMeshData(
-        std::span<const QuadraturePoint<1,Scalar>> quadraturePointSet,
+        std::span<const QuadraturePoint<1, Scalar>> quadraturePointSet,
         RightRef<std::vector<BoundaryCell>> rBoundaryCells);
 
-    [[nodiscard]] CachedQuadraturePointFactory<1,Scalar> makeQuadratureRule() const;
+    [[nodiscard]] CachedQuadraturePointFactory<1, Scalar>
+    makeQuadratureRule() const;
 
-    [[nodiscard]] constexpr std::span<const BoundaryCell> cells() const noexcept {
+    [[nodiscard]] constexpr std::span<const BoundaryCell>
+    cells() const noexcept {
         return _cells;
     }
 
-private:
-    std::vector<QuadraturePoint<1,Scalar>> _quadraturePointSet;
+    private:
+    std::vector<QuadraturePoint<1, Scalar>> _quadraturePointSet;
 
     std::vector<BoundaryCell> _cells;
 }; // class BoundaryMeshData
 
-
 /// @brief Mesh type of the immersed, triangulated boundary.
 /// @details Cell data consists of
-using BoundaryMesh = Graph<
-    void,
-    void,
-    BoundaryMeshData>;
+using BoundaryMesh = Graph<void, void, BoundaryMeshData>;
 
+using BVH = geo::StaticBVH<Scalar, Dimension>;
 
-using BVH = geo::FlatAABBoxTree<Scalar,Dimension>;
+[[nodiscard]] BVH makeBoundingVolumeHierarchy(std::span<const Cell> cells);
 
+using BoundarySegment = StaticArray<Scalar, 2 * Dimension + 2>;
 
-[[nodiscard]] BVH makeBoundingVolumeHierarchy(
-    std::span<Cell> cells,
-    std::span<const Scalar> meshBase,
-    std::span<const Scalar> meshLengths);
+[[nodiscard]] std::vector<BoundarySegment>
+makeBoundary(Ref<const cie::io::JSONObject> configuration);
 
-
-using BoundarySegment = StaticArray<Scalar,2*Dimension+2>;
-
-
-[[nodiscard]] std::vector<BoundarySegment> makeBoundary(Ref<const cie::io::JSONObject> configuration);
-
-
-[[nodiscard]] DynamicArray<BoundarySegment>
-integrateBoundaryConstraints(
+[[nodiscard]] DynamicArray<BoundarySegment> integrateBoundaryConstraints(
     Ref<Mesh> rMesh,
     std::span<const BoundarySegment> tesselatedBoundary,
     Ref<const Assembler> rAssembler,
-    BVH::View bvh,
+    Ref<const BVH> rBVH,
     std::span<const Cell> cells,
-    linalg::CSRView<Scalar,const int> lhs,
+    linalg::CSRView<Scalar, const int> lhs,
     Ref<DynamicArray<int>> rConstraintRowExtents,
     Ref<DynamicArray<int>> rConstraintColumnIndices,
     Ref<DynamicArray<Scalar>> rConstraintEntries,
     Ref<DynamicArray<Scalar>> rConstraintGaps,
     Ref<mp::ThreadPoolBase> rThreads,
     Ref<const cie::io::JSONObject> rConfiguration);
-
 
 } // namespace cie::fem

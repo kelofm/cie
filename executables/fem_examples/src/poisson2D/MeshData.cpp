@@ -25,11 +25,48 @@ MeshData::MeshData(
     Ref<const cie::io::JSONObject> rConfiguration)
     : _quadraturePointSet()
     , _domainTriangles(std::move(rDomainTriangles))
+    , _domainTrianglePrimitives()
+    , _domainTriangleIndex()
     , _domainMap(domainMap.begin(), domainMap.end())
     , _cells()
     , _ansatzes()
     , _referenceAnsatz(std::move(rAnsatzSpace))
     , _treeDepthRange() {
+    std::vector<DomainTriangleIndex::Bounds> triangleBounds;
+    for (std::size_t iDomain = 0; iDomain < _domainTriangles.size();
+         ++iDomain) {
+        const auto& [domain, coordinates] = _domainTriangles[iDomain];
+        CIE_CHECK(
+            coordinates.size() % (3 * Dimension) == 0,
+            "Tessellated domain coordinates must contain complete triangles")
+        const std::size_t triangleCount = coordinates.size() / (3 * Dimension);
+        for (std::size_t iTriangle = 0; iTriangle < triangleCount;
+             ++iTriangle) {
+            DomainTriangle primitive{
+                .vertices = {}, .domain = domain, .priority = iDomain};
+            std::copy_n(coordinates.data() + iTriangle * 3 * Dimension,
+                        3 * Dimension,
+                        primitive.vertices.data());
+
+            DomainTriangleIndex::Bounds bounds;
+            for (unsigned axis = 0; axis < Dimension; ++axis) {
+                bounds.lower[axis] = primitive.vertices[axis];
+                bounds.upper[axis] = primitive.vertices[axis];
+                for (unsigned vertex = 1; vertex < 3; ++vertex) {
+                    const Scalar coordinate =
+                        primitive.vertices[vertex * Dimension + axis];
+                    bounds.lower[axis] =
+                        std::min(bounds.lower[axis], coordinate);
+                    bounds.upper[axis] =
+                        std::max(bounds.upper[axis], coordinate);
+                }
+            }
+            _domainTrianglePrimitives.push_back(primitive);
+            triangleBounds.push_back(bounds);
+        }
+    }
+    _domainTriangleIndex.build(triangleBounds);
+
     // Cache quadrature points.
     // Generate 1D quadrature points.
     DynamicArray<QuadraturePoint<1, Scalar, Scalar>> basePoints;
@@ -93,52 +130,44 @@ MeshData::makeQuadratureRule(Ref<const Cell> rCell) const {
 
 namespace impl {
 
-/// @details Checks whether a reference point is on the negative side
-///          (opposite the normal) of a line segment defined by two points.
-constexpr bool negativeSide(std::span<const Scalar, Dimension> reference,
-                            std::span<const Scalar, Dimension> begin,
-                            std::span<const Scalar, Dimension> end) noexcept {
-    std::array<Scalar, Dimension> normal, relative;
-
-    std::transform(reference.begin(),
-                   reference.end(),
-                   begin.begin(),
-                   relative.begin(),
-                   std::minus<Scalar>());
-
-    if constexpr (Dimension == 2) {
-        const std::array<Scalar, 2> diff{end[0] - begin[0], end[1] - begin[1]};
-        normal[0] = diff[1];
-        normal[1] = -diff[0];
-    } else
-        static_assert(Dimension == 2, "unsupported dimension");
-
-    return std::inner_product(relative.begin(),
-                              relative.end(),
-                              normal.begin(),
-                              static_cast<Scalar>(0)) < static_cast<Scalar>(0);
+constexpr Scalar orientation(std::span<const Scalar, Dimension> a,
+                             std::span<const Scalar, Dimension> b,
+                             std::span<const Scalar, Dimension> p) noexcept {
+    return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
 }
 
 constexpr bool
-isInTriangle(std::span<const Scalar, Dimension> reference,
+isInTriangle(std::span<const Scalar, Dimension> point,
              std::span<const Scalar, 3 * Dimension> triangle) noexcept {
-    bool output = true;
-    for (std::size_t iSegment = 0ul; iSegment < 3ul; ++iSegment) {
-        std::array<Scalar, 2 * Dimension> segment;
-        for (std::size_t iVertex = iSegment; iVertex < iSegment + 2; ++iVertex)
-            std::copy_n(triangle.data() + (iVertex % 3) * Dimension,
-                        Dimension,
-                        segment.data() + (iVertex - iSegment) * Dimension);
-        output =
-            output &&
-            negativeSide(reference,
-                         std::span<const Scalar, Dimension>(
-                             triangle.data() + iSegment * Dimension, Dimension),
-                         std::span<const Scalar, Dimension>(
-                             triangle.data() + ((iSegment + 1) % 3) * Dimension,
-                             Dimension));
-    }
-    return output;
+    const std::span<const Scalar, Dimension> a(triangle.data(), Dimension);
+    const std::span<const Scalar, Dimension> b(triangle.data() + Dimension,
+                                               Dimension);
+    const std::span<const Scalar, Dimension> c(triangle.data() + 2 * Dimension,
+                                               Dimension);
+    const Scalar abx = b[0] - a[0];
+    const Scalar aby = b[1] - a[1];
+    const Scalar bcx = c[0] - b[0];
+    const Scalar bcy = c[1] - b[1];
+    const Scalar cax = a[0] - c[0];
+    const Scalar cay = a[1] - c[1];
+    const Scalar edgeScale = std::max(
+        {abx * abx + aby * aby, bcx * bcx + bcy * bcy, cax * cax + cay * cay});
+    if (edgeScale == 0)
+        return false;
+
+    const Scalar tolerance =
+        32 * std::numeric_limits<Scalar>::epsilon() * edgeScale;
+    if (std::abs(orientation(a, b, c)) <= tolerance)
+        return false;
+
+    const Scalar sideA = orientation(a, b, point);
+    const Scalar sideB = orientation(b, c, point);
+    const Scalar sideC = orientation(c, a, point);
+    const bool hasNegative =
+        sideA < -tolerance || sideB < -tolerance || sideC < -tolerance;
+    const bool hasPositive =
+        sideA > tolerance || sideB > tolerance || sideC > tolerance;
+    return !(hasNegative && hasPositive);
 }
 
 } // namespace impl
@@ -147,31 +176,30 @@ void MeshData::subdomain(std::span<const Scalar> points,
                          std::span<DomainData> subdomains) const {
     CIE_CHECK(Dimension * subdomains.size() == points.size(), "")
     CIE_BEGIN_EXCEPTION_TRACING
-    for (std::size_t iPoint = 0ul; iPoint < subdomains.size(); ++iPoint) {
-        const std::span<const Scalar, Dimension> reference(
-            points.data() + iPoint * Dimension, Dimension);
-        std::optional<DomainData> maybeDomain;
+    std::vector<std::size_t> selectedPriority(
+        subdomains.size(), std::numeric_limits<std::size_t>::max());
+    std::fill(subdomains.begin(), subdomains.end(), DomainData(0));
+    [[maybe_unused]] const auto queryStatistics =
+        _domainTriangleIndex.visitPointBatch(
+            points,
+            [this, points, &selectedPriority, subdomains](
+                std::size_t iPoint, std::size_t triangleIndex) {
+                const DomainTriangle& triangle =
+                    _domainTrianglePrimitives[triangleIndex];
+                if (triangle.priority >= selectedPriority[iPoint])
+                    return true;
 
-        for (const auto& [rDomain, rTriangles] : _domainTriangles) {
-            const std::size_t triangleCount = rTriangles.size() / 3 / Dimension;
-            for (std::size_t iTriangle = 0ul; iTriangle < triangleCount;
-                 ++iTriangle) {
-                const std::span<const Scalar, 3 * Dimension> triangle(
-                    rTriangles.data() + iTriangle * 3 * Dimension,
-                    3 * Dimension);
-                if (impl::isInTriangle(reference, triangle)) {
-                    maybeDomain = rDomain;
-                    break;
-                }
-            } // for iTriangle in triangleCount
-            if (maybeDomain.has_value())
-                break;
-        } // for rDomain, rTriangles in _domainTriangles
+                const std::span<const Scalar, Dimension> point(
+                    points.data() + iPoint * Dimension, Dimension);
+                if (!impl::isInTriangle(point, triangle.vertices))
+                    return true;
 
-        subdomains[iPoint] = maybeDomain.has_value()
-                                 ? maybeDomain.value()
-                                 : static_cast<DomainData>(0);
-    } // for iPoint in range(subdomains.size())
+                selectedPriority[iPoint] = triangle.priority;
+                subdomains[iPoint] = triangle.domain;
+                if (triangle.priority == 0)
+                    return false;
+                return true;
+            });
     CIE_END_EXCEPTION_TRACING
 }
 
@@ -273,9 +301,7 @@ std::span<const std::uint8_t> MeshData::dofOrders() const {
     return this->space().dofOrders();
 }
 
-std::size_t MeshData::ansatzCount() const noexcept {
-    return _ansatzes.size();
-}
+std::size_t MeshData::ansatzCount() const noexcept { return _ansatzes.size(); }
 
 Ref<const Ansatz> MeshData::ansatz(std::size_t iAnsatz) const {
     CIE_OUT_OF_RANGE_CHECK(iAnsatz < _ansatzes.size())
