@@ -1,0 +1,5 @@
+*
+!.gitignore
+!config.json
+!dirichlet.csv
+!domain.stl

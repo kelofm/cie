@@ -2,4 +2,4 @@
 !.gitignore
 !*.hpp
 !*.cpp
-!config.json
+!closed_dirichlet_loop

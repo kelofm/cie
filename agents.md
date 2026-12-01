@@ -60,7 +60,7 @@ Each project in `libraries` has an associated executable testrunner (`*_testrunn
 Currently, `poisson2D` from `fem_examples` is the most comprehensive program within this repository. As a system test, run and compare its results (files, `stdout`, performance, etc.) with earlier ones.
 
 ```bash
-build/bin/poisson2D executables/fem_examples/src/poisson2D/config.json
+bash -c "cd executables/fem_examples/src/poisson2D/closed_dirichlet_loop && ../../../../../build/bin/poisson2D config.json"
 ```
 
 ## Executables
