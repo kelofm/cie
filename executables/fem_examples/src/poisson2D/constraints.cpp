@@ -254,7 +254,7 @@ generateBoundaryMesh(std::span<const BoundarySegment> tesselatedBoundary,
     const std::size_t maxTreeDepth =
         rConfiguration["integration"]["max-tree-depth"].as<std::size_t>();
     const Scalar minSegmentNorm =
-        rConfiguration["integration"]["min-domain-norm"].as<std::size_t>();
+        rConfiguration["integration"]["min-domain-norm"].as<double>();
 
     // Generate edges for the non-conforming boundary mesh,
     // and cut them by the cells they're located in.
