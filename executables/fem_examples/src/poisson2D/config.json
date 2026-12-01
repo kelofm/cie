@@ -91,12 +91,12 @@
             "relative-residual": 1e-5,
             "forcing-term": {
                 "type": "eisenstat-walker",
-                "initial": 1e-06,
-                "alpha": 2.0,
-                "gamma": 0.9,
-                "minimum": 5e-07,
-                "maximum": 1e-06,
-                "reference-scale": 1.0,
+                "initial": 1e-4,
+                "alpha": 2e0,
+                "gamma": 7.5e-1,
+                "minimum": 1e-6,
+                "maximum": 1e-5,
+                "reference-scale": 1e0,
                 "safeguard": true
             },
             "linear-solver": {
