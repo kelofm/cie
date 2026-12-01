@@ -66,7 +66,7 @@ class BoundaryMeshData {
         std::span<const QuadraturePoint<1, Scalar>> quadraturePointSet,
         RightRef<std::vector<BoundaryCell>> rBoundaryCells);
 
-    [[nodiscard]] ScaledQuadraturePointFactory<1, Scalar>
+    [[nodiscard]] CachedQuadraturePointFactory<1, Scalar>
     makeQuadratureRule(Ref<const BoundaryCell> rCell) const;
 
     [[nodiscard]] constexpr std::span<const BoundaryCell>

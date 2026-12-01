@@ -4,6 +4,7 @@
 // --- FEM Includes ---
 #include "packages/integrands/inc/DirichletPenaltyIntegrand.hpp"
 #include "packages/numeric/inc/GaussLegendreQuadrature.hpp"
+#include "packages/numeric/inc/QuadraturePointFactory.hpp"
 #include "packages/utilities/inc/IntegrandProcessor.hpp"
 
 // --- GEO Includes ---
@@ -38,13 +39,9 @@ BoundaryMeshData::BoundaryMeshData(
     : _quadraturePointSet(quadraturePointSet.begin(), quadraturePointSet.end())
     , _cells(std::move(rBoundaryCells)) {}
 
-ScaledQuadraturePointFactory<1, Scalar>
-BoundaryMeshData::makeQuadratureRule(Ref<const BoundaryCell> rCell) const {
-    const auto boundaryJacobian = rCell.makeSpatialTransform().makeDerivative();
-    const Scalar boundaryMeasure =
-        std::abs(boundaryJacobian.evaluateDeterminant({}, {}));
-    return ScaledQuadraturePointFactory<1, Scalar>(_quadraturePointSet,
-                                                   boundaryMeasure);
+CachedQuadraturePointFactory<1, Scalar>
+BoundaryMeshData::makeQuadratureRule(Ref<const BoundaryCell>) const {
+    return CachedQuadraturePointFactory<1, Scalar>{_quadraturePointSet};
 }
 
 struct DirichletBoundary : public maths::ExpressionTraits<Scalar> {

@@ -19,7 +19,7 @@
             },
             "type": "kd-tree-quadrature",
             "max-tree-depth" : 12,
-            "min-domain-norm" : 1e-16
+            "min-domain-norm" : 1e-10
         },
         "lhs-integrand": {
             "batch-size": 1e6,
@@ -84,11 +84,11 @@
     "linear-system": {
         "write-unconstrained-lhs": null,
         "solver": {
-            "type": "augmented-lagrange",
-            "penalty-factor": 1e9,
+            "type": "penalty",
+            "penalty-factor": 1e5,
             "max-iterations": 1e2,
-            "absolute-residual": 1e-06,
-            "relative-residual": 1e-06,
+            "absolute-residual": 1e-7,
+            "relative-residual": 1e-5,
             "forcing-term": {
                 "type": "eisenstat-walker",
                 "initial": 1e-06,
@@ -100,10 +100,10 @@
                 "safeguard": true
             },
             "linear-solver": {
-                "type": "cg-sycl",
+                "type": "cg",
                 "max-iterations" : 5e3,
                 "preconditioner" : {
-                    "type" : "inverse-diagonal-operator-sycl"
+                    "type" : "inverse-diagonal-operator"
                 }
             },
             "verbosity": 3
