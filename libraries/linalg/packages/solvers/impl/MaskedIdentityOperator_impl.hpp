@@ -2,6 +2,7 @@
 
 // --- Linalg Includes ---
 #include "packages/solvers/inc/MaskedIdentityOperator.hpp"
+#include "packages/solvers/inc/SYCLUtility.hpp"
 
 
 namespace cie::linalg {
@@ -17,7 +18,12 @@ MaskedIdentityOperator<TSpace,TMaskSpace>::MaskedIdentityOperator(
             _pSpace(pSpace),
             _pMaskSpace(pMaskSpace),
             _threshold(threshold)
-{}
+{
+#ifdef CIE_ENABLE_SYCL
+    if constexpr (requires { mask.get(); pMaskSpace->getQueue(); })
+        checkAccessibleFromDevice(mask.get(), *pMaskSpace->getQueue(), "mask");
+#endif
+}
 
 
 } // namespace cie::linalg

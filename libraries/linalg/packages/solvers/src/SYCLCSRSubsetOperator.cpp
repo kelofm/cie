@@ -2,6 +2,7 @@
 
 // --- Linalg Includes ---
 #include "packages/solvers/inc/SYCLCSRSubsetOperator.hpp"
+#include "packages/solvers/inc/SYCLUtility.hpp"
 
 // --- Utility Includes ---
 #include "packages/macros/inc/checks.hpp"
@@ -23,6 +24,9 @@ SYCLCSRSubsetOperator<TI,TV>::SYCLCSRSubsetOperator(
             _subGroupSize(0),
             _groupSize(0) {
     CIE_BEGIN_EXCEPTION_TRACING
+        checkAccessibleFromDevice(lhs, *pSpace->getQueue());
+        checkAccessibleFromDevice(subset.get(), *pIndexSpace->getQueue(), "subset");
+
         Ref<sycl::queue> rQueue = *_pSpace->getQueue();
         const auto subGroupSizes = rQueue.get_device().get_info<sycl::info::device::sub_group_sizes>();
         CIE_CHECK(!subGroupSizes.empty(), "")

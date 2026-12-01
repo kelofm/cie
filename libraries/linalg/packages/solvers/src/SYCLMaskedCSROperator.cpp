@@ -2,6 +2,7 @@
 
 // --- Linalg Includes ---
 #include "packages/solvers/inc/SYCLMaskedCSROperator.hpp"
+#include "packages/solvers/inc/SYCLUtility.hpp"
 
 // --- Utility Includes ---
 #include "packages/macros/inc/checks.hpp"
@@ -25,6 +26,9 @@ SYCLMaskedCSROperator<TI,TV,TMI>::SYCLMaskedCSROperator(
             _subGroupSize(0),
             _groupSize(0) {
     CIE_BEGIN_EXCEPTION_TRACING
+        checkAccessibleFromDevice(lhs, *pSpace->getQueue());
+        checkAccessibleFromDevice(mask.get(), *pMaskSpace->getQueue(), "mask");
+
         Ref<sycl::queue> rQueue = *_pSpace->getQueue();
         const auto subGroupSizes = rQueue.get_device().get_info<sycl::info::device::sub_group_sizes>();
         CIE_CHECK(!subGroupSizes.empty(), "")

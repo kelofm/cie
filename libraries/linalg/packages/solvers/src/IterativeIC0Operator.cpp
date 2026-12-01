@@ -1,5 +1,6 @@
 // --- Linalg Includes ---
 #include "packages/solvers/inc/IterativeIC0Operator.hpp"
+#include "packages/solvers/inc/SYCLUtility.hpp"
 
 // --- Utility Includes ---
 #include "packages/macros/inc/checks.hpp"
@@ -101,6 +102,11 @@ IterativeIC0Operator<TS, TI, TMV>::IterativeIC0Operator(
     , _columnEntryIndices() {
     CIE_BEGIN_EXCEPTION_TRACING
     CIE_CHECK_POINTER(_pSpace)
+
+#ifdef CIE_ENABLE_SYCL
+    if constexpr (detail::IsSYCLSpace<TS>::value)
+        checkAccessibleFromDevice(lhs, *_pSpace->getQueue());
+#endif
 
     auto matrixValueSpace = detail::RebindSpace<TS, TMV>::make(_pSpace);
 

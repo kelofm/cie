@@ -1,5 +1,6 @@
 // --- Linalg Includes ---
 #include "packages/solvers/inc/DiagonalOperator.hpp"
+#include "packages/solvers/inc/SYCLUtility.hpp"
 
 // --- Utility Includes ---
 #include "packages/macros/inc/exceptions.hpp"
@@ -120,10 +121,7 @@ DiagonalOperator<SYCLSpace<TV>> makeDiagonalOperator(
         assert(!matrix.rowExtents().empty());
 
         // Make sure the matrix is on the device.
-        Ptr<const TI> pRowExtentBegin = matrix.rowExtents().data();
-        CIE_CHECK(
-            sycl::get_pointer_type(pRowExtentBegin, pSpace->getQueue()->get_context()) == sycl::usm::alloc::device,
-            "input matrix is not allocated on a SYCL device")
+        checkAccessibleFromDevice(matrix, *pSpace->getQueue());
 
         const TI rowCount = matrix.rowCount();
         auto inverseDiagonal = pSpace->makeVector(rowCount);
