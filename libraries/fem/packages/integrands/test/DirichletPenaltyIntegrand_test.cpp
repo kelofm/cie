@@ -5,6 +5,8 @@
 #include "packages/maths/inc/Polynomial.hpp"
 #include "packages/maths/inc/AnsatzSpace.hpp"
 #include "packages/maths/inc/IdentityTransform.hpp"
+#include "packages/maths/inc/AffineEmbedding.hpp"
+#include "packages/maths/inc/ScaleTranslateTransform.hpp"
 #include "packages/integrands/inc/DirichletPenaltyIntegrand.hpp"
 
 namespace cie::fem {
@@ -46,21 +48,6 @@ CIE_TEST_CASE("DirichletPenaltyIntegrand", "[integrands]") {
     constexpr Scalar penalty = 10.0;
     const maths::IdentityTransform<Scalar, Dimension> spatialTransform;
     const DirichletPenaltyTest dirichlet;
-    DirichletPenaltyIntegrand<
-        DirichletPenaltyTest,
-        Ansatz,
-        maths::IdentityTransform<Scalar, Dimension>,
-        CellBase<Dimension,
-                 Scalar,
-                 maths::IdentityTransform<Scalar, Dimension>>>
-        integrand(dirichlet,
-                  penalty,
-                  *pAnsatzSpace,
-                  spatialTransform,
-                  spatialTransform.makeInverse(),
-                  spatialTransform.makeDerivative());
-    CIE_TEST_REQUIRE(integrand.size() == 4 * 4 + 4);
-    CIE_TEST_CHECK(integrand.bufferSize() == 4 + 2 + 2 + 1 + 5);
 
     using Cell = CellBase<Dimension,
                           Scalar,
@@ -71,8 +58,7 @@ CIE_TEST_CASE("DirichletPenaltyIntegrand", "[integrands]") {
         lhsIntegrand(penalty,
                      *pAnsatzSpace,
                      spatialTransform,
-                     spatialTransform.makeInverse(),
-                     spatialTransform.makeDerivative());
+                     spatialTransform.makeInverse());
     DirichletPenaltyRHSIntegrand<DirichletPenaltyTest,
                                  Ansatz,
                                  maths::IdentityTransform<Scalar, Dimension>,
@@ -81,18 +67,11 @@ CIE_TEST_CASE("DirichletPenaltyIntegrand", "[integrands]") {
                      penalty,
                      *pAnsatzSpace,
                      spatialTransform,
-                     spatialTransform.makeInverse(),
-                     spatialTransform.makeDerivative());
+                     spatialTransform.makeInverse());
     static_assert(maths::SliceableExpression<decltype(lhsIntegrand)>);
     static_assert(maths::SliceableExpression<decltype(rhsIntegrand)>);
     CIE_TEST_REQUIRE(lhsIntegrand.size() == 16);
     CIE_TEST_REQUIRE(rhsIntegrand.size() == 4);
-
-    // Set buffers.
-    std::vector<Scalar> output;
-    output.resize(integrand.size());
-    std::vector<Scalar> buffer;
-    buffer.resize(integrand.bufferSize());
 
     // Check mass values.
     DynamicArray<std::pair<StaticArray<Scalar, Dimension>, //< sample point
@@ -131,25 +110,15 @@ CIE_TEST_CASE("DirichletPenaltyIntegrand", "[integrands]") {
                                  3.00, 0.00, 0.00, 0.00}});
 
     for (const auto& [rSamplePoint, rReference] : references) {
-        std::vector<Scalar> result;
-        result.resize(integrand.size());
-        CIE_TEST_CHECK_NOTHROW(
-            integrand.evaluate(rSamplePoint, result, buffer));
-        for (unsigned iComponent = 0u; iComponent < rReference.size();
-             ++iComponent) {
-            CIE_TEST_CHECK(
-                result[iComponent] ==
-                Approx(penalty * rReference[iComponent]).margin(1e-14));
-        } // for iComponent in range(rReference.size())
-
         std::vector<Scalar> lhsResult(lhsIntegrand.size());
         std::vector<Scalar> lhsBuffer(lhsIntegrand.bufferSize());
         CIE_TEST_CHECK_NOTHROW(
             lhsIntegrand.evaluate(rSamplePoint, lhsResult, lhsBuffer));
         for (std::size_t iComponent = 0ul; iComponent < lhsResult.size();
              ++iComponent)
-            CIE_TEST_CHECK(lhsResult[iComponent] ==
-                           Approx(result[iComponent]).margin(1e-14));
+            CIE_TEST_CHECK(
+                lhsResult[iComponent] ==
+                Approx(penalty * rReference[iComponent]).margin(1e-14));
 
         std::vector<Scalar> rhsResult(rhsIntegrand.size());
         std::vector<Scalar> rhsBuffer(rhsIntegrand.bufferSize());
@@ -159,7 +128,8 @@ CIE_TEST_CASE("DirichletPenaltyIntegrand", "[integrands]") {
              ++iComponent)
             CIE_TEST_CHECK(
                 rhsResult[iComponent] ==
-                Approx(result[lhsResult.size() + iComponent]).margin(1e-14));
+                Approx(penalty * rReference[lhsResult.size() + iComponent])
+                    .margin(1e-14));
 
         // Assemble the LHS from row/column tile pairs.
         using ContextStorage = maths::BasisMaskStorage<Dimension>;
@@ -230,6 +200,66 @@ CIE_TEST_CASE("DirichletPenaltyIntegrand", "[integrands]") {
             CIE_TEST_CHECK(tiledRHS[iComponent] ==
                            Approx(rhsResult[iComponent]).margin(1e-14));
     } // for rSamplePoint, rReferences in references
+
+    {
+        using BoundaryEmbedding = maths::AffineEmbedding<Scalar, 1, Dimension>;
+        using BoundaryLHS =
+            DirichletPenaltyLHSIntegrand<Ansatz, BoundaryEmbedding, Cell>;
+        const std::array<BoundaryEmbedding::OutPoint, 2> shortSegment{
+            BoundaryEmbedding::OutPoint{-1.0, -1.0},
+            BoundaryEmbedding::OutPoint{1.0, -1.0}};
+        const std::array<BoundaryEmbedding::OutPoint, 2> longSegment{
+            BoundaryEmbedding::OutPoint{-2.0, -1.0},
+            BoundaryEmbedding::OutPoint{2.0, -1.0}};
+        const BoundaryEmbedding shortEmbedding(shortSegment);
+        const BoundaryEmbedding longEmbedding(longSegment);
+        const BoundaryLHS shortIntegrand(penalty,
+                                         *pAnsatzSpace,
+                                         shortEmbedding,
+                                         spatialTransform.makeInverse());
+        const BoundaryLHS longIntegrand(penalty,
+                                        *pAnsatzSpace,
+                                        longEmbedding,
+                                        spatialTransform.makeInverse());
+        const std::array<Scalar, 1> boundaryPoint{0.0};
+        std::vector<Scalar> shortValues(shortIntegrand.size());
+        std::vector<Scalar> longValues(longIntegrand.size());
+        std::vector<Scalar> shortBuffer(shortIntegrand.bufferSize());
+        std::vector<Scalar> longBuffer(longIntegrand.bufferSize());
+
+        shortIntegrand.evaluate(boundaryPoint, shortValues, shortBuffer);
+        longIntegrand.evaluate(boundaryPoint, longValues, longBuffer);
+        for (std::size_t iValue = 0; iValue < shortValues.size(); ++iValue)
+            CIE_TEST_CHECK(longValues[iValue] ==
+                           Approx(2 * shortValues[iValue]));
+
+        using ScaledTransform =
+            maths::ScaleTranslateTransform<Scalar, Dimension>;
+        using ScaledCell = CellBase<Dimension, Scalar, ScaledTransform>;
+        const std::array<std::array<Scalar, Dimension>, 2> scaledCorners{
+            std::array<Scalar, Dimension>{-2.0, -1.0},
+            std::array<Scalar, Dimension>{2.0, 1.0}};
+        ScaledTransform scaledTransform(scaledCorners.begin(),
+                                        scaledCorners.end());
+        const ScaledCell scaledCell(VertexID(0),
+                                    AnsatzID(0),
+                                    OrientedAxes<Dimension>(),
+                                    std::move(scaledTransform));
+        const DirichletPenaltyLHSIntegrand<Ansatz,
+                                           BoundaryEmbedding,
+                                           ScaledCell>
+            scaledCellIntegrand(penalty,
+                                *pAnsatzSpace,
+                                shortEmbedding,
+                                scaledCell.makeInverseSpatialTransform());
+        std::vector<Scalar> scaledCellValues(scaledCellIntegrand.size());
+        std::vector<Scalar> scaledCellBuffer(scaledCellIntegrand.bufferSize());
+        scaledCellIntegrand.evaluate(
+            boundaryPoint, scaledCellValues, scaledCellBuffer);
+        for (std::size_t iValue = 0; iValue < shortValues.size(); ++iValue)
+            CIE_TEST_CHECK(scaledCellValues[iValue] ==
+                           Approx(shortValues[iValue]));
+    }
 }
 
 } // namespace cie::fem

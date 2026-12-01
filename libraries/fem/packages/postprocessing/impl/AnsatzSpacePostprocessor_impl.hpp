@@ -151,8 +151,10 @@ void AnsatzSpacePostprocessor<TA, PhysicalDimension>::interpolate(
             rDoFIndexBuffer.resize(rDoFs.size());
             rAnsatzValueBuffer.resize(rAnsatz.size());
             rAnsatzBuffer.resize(rAnsatz.bufferSize());
-            CIE_CHECK(rDoFs.size() == rAnsatz.size(),
-                      "The cell's DoF map does not match its ansatz size")
+            CIE_CHECK(
+                rAnsatz.size() &&
+                    rDoFs.size() == fieldComponentCount * rAnsatz.size(),
+                "The cell's DoF map does not match its field component count")
             CIE_CHECK(rCell.orders().size() == rAnsatz.size(),
                       "The cell's order labels do not match its ansatz size")
 

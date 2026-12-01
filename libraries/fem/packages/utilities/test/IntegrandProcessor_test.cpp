@@ -147,11 +147,8 @@ CIE_TEST_CASE("IntegrandProcessor tiled slice assembly",
         Ansatz::AnsatzSet(basisFunctions.begin(), basisFunctions.end()));
     const auto lhsFactory = [&](Ref<const ActiveTestCell>) {
         const Transform transform;
-        return LHSIntegrand(10.0,
-                            ansatzSpace,
-                            transform,
-                            transform.makeInverse(),
-                            transform.makeDerivative());
+        return LHSIntegrand(
+            10.0, ansatzSpace, transform, transform.makeInverse());
     };
     std::vector<std::vector<double>> matrixBatches;
     const auto matrixSink = [&matrixBatches](std::span<const VertexID>,
@@ -196,11 +193,10 @@ CIE_TEST_CASE("IntegrandProcessor tiled slice assembly",
         ViewBasis(ViewBasis::Coefficients{1.0, 0.0}),
         ViewBasis(ViewBasis::Coefficients{0.5, 0.5}),
         ViewBasis(ViewBasis::Coefficients{2.0, 0.0})};
-    const auto viewIntegrandFactory =
-        [&viewBasisFunctions](Ref<const ActiveTestCell>) {
-            return ViewIntegrand(
-                std::span<const ViewBasis, 3>(viewBasisFunctions));
-        };
+    const auto viewIntegrandFactory = [&viewBasisFunctions](
+                                          Ref<const ActiveTestCell>) {
+        return ViewIntegrand(std::span<const ViewBasis, 3>(viewBasisFunctions));
+    };
     std::vector<std::vector<double>> parallelBatches;
     const auto parallelSink =
         [&parallelBatches](std::span<const VertexID>,

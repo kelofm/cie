@@ -41,8 +41,8 @@
             "type": "residual-flux-jump",
             "coarsen-fraction": 0.01,
             "flux-jump-weight": 1.0,
-            "max-depth": 8,
-            "max-iterations": 12,
+            "max-depth": 10,
+            "max-iterations": 10,
             "max-order": 7,
             "min-depth": 0,
             "min-order": 1,
@@ -73,10 +73,7 @@
             "load": true,
             "replace-nans": 0,
             "residual": true,
-            "resolution": [
-                1000.0,
-                1000.0
-            ],
+            "resolution": [1e2, 1e2],
             "state": true,
             "write-components": true
         }
@@ -103,7 +100,7 @@
                 "type": "cg",
                 "max-iterations" : 5e3,
                 "preconditioner" : {
-                    "type" : "inverse-diagonal-operator"
+                    "type" : "ic0"
                 }
             },
             "verbosity": 3
