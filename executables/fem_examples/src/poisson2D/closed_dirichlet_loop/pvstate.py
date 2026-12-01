@@ -24,8 +24,6 @@ renderView1.Set(
     CameraViewUp=[0.19028507119181343, -0.3856893111937335, 0.9027930808953012],
 )
 
-SetActiveView(None)
-
 # ----------------------------------------------------------------
 # setup view layouts
 # ----------------------------------------------------------------
@@ -34,11 +32,6 @@ SetActiveView(None)
 layout1 = CreateLayout(name='Layout #1')
 layout1.AssignView(0, renderView1)
 layout1.SetSize(2133, 1089)
-
-# ----------------------------------------------------------------
-# restore active view
-SetActiveView(renderView1)
-# ----------------------------------------------------------------
 
 # ----------------------------------------------------------------
 # setup the data processing pipelines
@@ -50,6 +43,7 @@ outputvtkhdf.Set(
     CellArrayStatus=['residual-indicator', 'adaptation-mark', 'refinement-level', 'id', 'DoFs', 'polynomial-order'],
     PointArrayStatus=['state-components', 'load-components', 'residual-components', 'state', 'load', 'residual', 'prescribed-state'],
 )
+outputvtkhdf.UpdatePipeline()
 
 # create a new 'Extract Block'
 extractBlock2 = ExtractBlock(registrationName='dirichlet-1d', Input=outputvtkhdf)
@@ -57,10 +51,12 @@ extractBlock2.Set(
     Assembly='Hierarchy',
     Selectors=['/Root/dirichlet-1d'],
 )
+extractBlock2.UpdatePipeline()
 
 # create a new 'Warp By Scalar'
 warpByScalar2 = WarpByScalar(registrationName='warped-dirichlet-1d', Input=extractBlock2)
 warpByScalar2.Scalars = ['POINTS', 'state']
+warpByScalar2.UpdatePipeline()
 
 # create a new 'Extract Block'
 extractBlock3 = ExtractBlock(registrationName='cells', Input=outputvtkhdf)
@@ -68,6 +64,7 @@ extractBlock3.Set(
     Assembly='Hierarchy',
     Selectors=['/Root/cells'],
 )
+extractBlock3.UpdatePipeline()
 
 # create a new 'Extract Block'
 extractBlock1 = ExtractBlock(registrationName='scatter', Input=outputvtkhdf)
@@ -75,14 +72,17 @@ extractBlock1.Set(
     Assembly='Hierarchy',
     Selectors=['/Root/scatter'],
 )
+extractBlock1.UpdatePipeline()
 
 # create a new 'Warp By Scalar'
 warpByScalar3 = WarpByScalar(registrationName='warped-cells', Input=extractBlock3)
 warpByScalar3.Scalars = ['POINTS', 'state']
+warpByScalar3.UpdatePipeline()
 
 # create a new 'Warp By Scalar'
 warpByScalar1 = WarpByScalar(registrationName='warped-scatter', Input=extractBlock1)
 warpByScalar1.Scalars = ['POINTS', 'state']
+warpByScalar1.UpdatePipeline()
 
 # ----------------------------------------------------------------
 # setup the visualization in view 'renderView1'
@@ -202,11 +202,6 @@ animationScene1.Set(
     Cues=timeAnimationCue1,
     AnimationTime=0.0,
 )
-
-# ----------------------------------------------------------------
-# restore active source
-SetActiveSource(warpByScalar1)
-# ----------------------------------------------------------------
 
 # ----------------------------------------------------------------
 # setup camera links
