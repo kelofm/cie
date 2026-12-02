@@ -17,36 +17,32 @@
 #include <filesystem>
 #include <span>
 
-
 namespace cie::io {
 class JSONObject;
 } // namespace cie::io
 
-
 namespace cie::concepts::io {
 
 template <class T>
-concept SupportedBase = ct::Match<std::decay_t<T>>::template Any<
-    bool,
-    int,
-    long int,
-    long long,
-    Size,
-    float,
-    double,
-    std::string,
-    cie::io::JSONObject,
-    std::nullptr_t>;
+concept SupportedBase =
+    ct::Match<std::decay_t<T>>::template Any<bool,
+                                             int,
+                                             long int,
+                                             long long,
+                                             Size,
+                                             float,
+                                             double,
+                                             std::string,
+                                             cie::io::JSONObject,
+                                             std::nullptr_t>;
 
 template <class T>
-concept SupportedType
-=  SupportedBase<T>
-|| (Container<std::decay_t<T>> && SupportedBase<typename std::decay_t<T>::value_type>);
+concept SupportedType =
+    SupportedBase<T> || (Container<std::decay_t<T>> &&
+                         SupportedBase<typename std::decay_t<T>::value_type>);
 } // namespace cie::concepts::io
 
-
 namespace cie::io {
-
 
 /** @brief Basic interface for a json parser
  *  @details supported types for io:
@@ -63,19 +59,18 @@ namespace cie::io {
  *  @ingroup cieutils
  */
 class JSONObject {
-public:
+    public:
     using content_type = nlohmann::json;
 
-private:
-    template <class Value>
-    class IteratorBase {
-    public:
-        using value_type      = typename CopyConstQualifier<Value,JSONObject>::Type;
-        using pointer         = value_type*;
-        using reference       = value_type&;
+    private:
+    template <class Value> class IteratorBase {
+        public:
+        using value_type = typename CopyConstQualifier<Value, JSONObject>::Type;
+        using pointer = value_type*;
+        using reference = value_type&;
         using difference_type = int;
 
-    public:
+        public:
         IteratorBase(value_type& rJSON);
 
         IteratorBase(value_type& rJSON, difference_type index);
@@ -85,12 +80,14 @@ private:
         IteratorBase(IteratorBase&& rRhs) = default;
 
         IteratorBase(const IteratorBase& rRhs)
-        requires concepts::Const<Value> = default;
+            requires concepts::Const<Value>
+        = default;
 
         IteratorBase& operator=(IteratorBase&& rRhs) = default;
 
         IteratorBase& operator=(const IteratorBase& rRhs)
-        requires concepts::Const<Value> = default;
+            requires concepts::Const<Value>
+        = default;
 
         value_type operator*();
 
@@ -120,28 +117,28 @@ private:
 
         value_type value() const;
 
-    private:
+        private:
         value_type* get();
 
         const value_type* get() const;
 
-        value_type*     _p_base;
+        value_type* _p_base;
 
         difference_type _index;
     }; // class IteratorBase
 
-public:
-    using iterator       = IteratorBase<JSONObject>;
+    public:
+    using iterator = IteratorBase<JSONObject>;
     using const_iterator = IteratorBase<const JSONObject>;
 
-public:
+    public:
     JSONObject();
 
     JSONObject(const JSONObject& rRhs);
 
-    JSONObject(JSONObject&& rRhs);
+    JSONObject(JSONObject&& rRhs) noexcept;
 
-    JSONObject& operator=(JSONObject&& rRhs);
+    JSONObject& operator=(JSONObject&& rRhs) noexcept;
 
     JSONObject& operator=(const JSONObject& rRhs);
 
@@ -162,120 +159,112 @@ public:
     ~JSONObject();
 
     /// Get the value associated to the specified key
-    JSONObject operator[](const std::string& rKey);
+    [[nodiscard]] JSONObject operator[](const std::string& rKey);
 
     /// Get the value associated to the specified key
-    const JSONObject operator[](const std::string& rKey) const;
+    [[nodiscard]] const JSONObject operator[](const std::string& rKey) const;
 
     /// Get the specified component if this is an array
-    JSONObject operator[](Size index);
+    [[nodiscard]] JSONObject operator[](Size index);
 
     /// Get the specified component if this is an array
-    const JSONObject operator[](Size index) const;
+    [[nodiscard]] const JSONObject operator[](Size index) const;
+
+    template <concepts::io::SupportedType TValue>
+    void push_back(TValue&& rValue);
 
     /** Create a new string item with the specified key and value
      *  @details implicitly converts char arrays to std::string
      */
-    JSONObject& add(
-        const std::string& rKey,
-        const std::string& r_value,
-        bool allowOverwrite = false);
+    JSONObject& add(const std::string& rKey,
+                    const std::string& rValue,
+                    bool allowOverwrite = false);
 
     /// Create a new item with the specified key and value
-    template <concepts::io::SupportedType ValueType>
-    JSONObject& add(
-        const std::string& rKey,
-        const ValueType& r_value,
-        bool allowOverwrite = false);
+    template <concepts::io::SupportedType TValue>
+    JSONObject& add(const std::string& rKey,
+                    const TValue& rValue,
+                    bool allowOverwrite = false);
 
     /** Set the json value to the specified string
      *  @details implicitly converts char arrays to std::string
      */
-    JSONObject& set(const std::string& r_value);
+    JSONObject& set(const std::string& rValue);
 
     /// Set the json value to the specified one
-    template <concepts::io::SupportedType ValueType>
-    JSONObject& set(const ValueType& r_value);
+    template <concepts::io::SupportedType TValue>
+    JSONObject& set(const TValue& rValue);
 
     /// Parse this as an instance of the template parameter
-    template <concepts::io::SupportedType ValueType>
-    ValueType as() const;
+    template <concepts::io::SupportedType TValue> TValue as() const;
 
     /// Return true if this can be converted to an instance of the template parameter
-    template <concepts::io::SupportedType ValueType>
-    bool is() const;
+    template <concepts::io::SupportedType TValue> bool is() const;
 
     /// Check if this is a json array
-    bool isArray() const;
+    [[nodiscard]] bool isArray() const;
 
     /// Check if this is a json object
-    bool isObject() const;
+    [[nodiscard]] bool isObject() const;
 
     /// Return true if this has an item with a matching key
-    bool hasKey(const std::string& rKey) const;
+    [[nodiscard]] bool hasKey(const std::string& rKey) const;
 
     /// Item size
-    Size size() const;
+    [[nodiscard]] Size size() const;
 
-    iterator begin();
+    [[nodiscard]] iterator begin();
 
-    const_iterator begin() const;
+    [[nodiscard]] const_iterator begin() const;
 
-    iterator end();
+    [[nodiscard]] iterator end();
 
-    const_iterator end() const;
-
-    /// Get wrapped object
-    const content_type& contents() const;
+    [[nodiscard]] const_iterator end() const;
 
     /// Get wrapped object
-    content_type& contents();
+    [[nodiscard]] const content_type& contents() const;
 
-    void prettyPrint(
-        Ref<std::ostream> rStream,
-        int indentation = 4) const;
+    /// Get wrapped object
+    [[nodiscard]] content_type& contents();
 
-private:
+    void prettyPrint(Ref<std::ostream> rStream, int indentation = 4) const;
+
+    private:
     /// Set / get helper class
-    template <class ValueType>
-    struct SetGet {
-        static void set(
-            JSONObject& rJSON,
-            const ValueType& r_value);
+    template <class TValue> struct SetGet {
+        static void set(JSONObject& rJSON, const TValue& rValue);
 
-        static ValueType as(const JSONObject& rJSON);
+        static TValue as(const JSONObject& rJSON);
     };
 
     /// Type identification and initialization helper
-    template <class ValueType>
-    struct TypeQuery {
+    template <class TValue> struct TypeQuery {
         static bool is(const JSONObject& rJSON);
 
-        static JSONObject addDefault(
-            JSONObject& rJSON,
-            const std::string& rKey);
+        static JSONObject addDefault(JSONObject& rJSON,
+                                     const std::string& rKey);
     };
 
     /// Type-safe initialization of a new item's value
-    template <concepts::io::SupportedType ValueType>
+    template <concepts::io::SupportedType TValue>
     JSONObject addDefault(const std::string& rKey);
 
-protected:
+    protected:
     utils::RuntimeConst<content_type> _pContents;
 
-private:
+    private:
     bool _isRoot;
 }; // class JSONObject
 
-
 /// @ingroup cieutils
 class JSONSchemaLoader {
-public:
+    public:
     JSONSchemaLoader();
 
     explicit JSONSchemaLoader(Ref<const std::filesystem::path> rLibraryRoot);
 
-    explicit JSONSchemaLoader(std::span<const std::filesystem::path> libraryRoots);
+    explicit JSONSchemaLoader(
+        std::span<const std::filesystem::path> libraryRoots);
 
     ~JSONSchemaLoader();
 
@@ -283,23 +272,20 @@ public:
 
     JSONObject load(Ref<const std::string> rURI) const;
 
-private:
+    private:
     std::vector<std::filesystem::path> _roots;
 }; // class JSONSchemaLoader
 
-
 /// @ingroup cieutils
 class JSONSchema {
-public:
+    public:
     JSONSchema();
 
-    JSONSchema(
-        Ref<const JSONObject> rSchema,
-        Ref<const JSONSchemaLoader> rLoader = {});
+    JSONSchema(Ref<const JSONObject> rSchema,
+               Ref<const JSONSchemaLoader> rLoader = {});
 
-    JSONSchema(
-        RightRef<JSONObject> rSchema,
-        RightRef<JSONSchemaLoader> rLoader);
+    JSONSchema(RightRef<JSONObject> rSchema,
+               RightRef<JSONSchemaLoader> rLoader);
 
     JSONSchema(JSONSchema&&) noexcept;
 
@@ -314,11 +300,10 @@ public:
     void validateAndFillDefaults(Ref<JSONObject> rJSON) const;
 
     /// @ingroup cieutils
-    friend std::ostream& operator<<(
-        Ref<std::ostream> rStream,
-        Ref<const JSONSchema> rSchema);
+    friend std::ostream& operator<<(Ref<std::ostream> rStream,
+                                    Ref<const JSONSchema> rSchema);
 
-private:
+    private:
     JSONSchema(const JSONSchema&) = delete;
 
     JSONSchema& operator=(const JSONSchema&) = delete;
@@ -327,12 +312,8 @@ private:
     std::unique_ptr<Impl> _pImpl;
 }; // class JSONSchema
 
-
 /// @ingroup cieutils
-std::ostream& operator<<(
-    std::ostream& rStream,
-    const JSONObject& rJSON);
-
+std::ostream& operator<<(std::ostream& rStream, const JSONObject& rJSON);
 
 } // namespace cie::io
 
