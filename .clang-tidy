@@ -8,6 +8,8 @@ Checks: >
   portability-*,
   modernize-*,
   -modernize-use-trailing-return-type,
+  -modernize-use-auto
+  -modernize-use-ranges
   -readability-magic-numbers
 
 WarningsAsErrors: ''
