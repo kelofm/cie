@@ -58,11 +58,11 @@ void integrateStiffness(Ref<const Mesh> rMesh,
                           << std::endl;
         }
         CIE_CHECK(!devices.empty(), "no SYCL devices available for integration")
-        for (auto device : devices) {
+        for (const auto& device : devices) {
             std::cout << device.get_info<sycl::info::device::name>()
                       << std::endl;
         } // for device
-        for (auto device : devices) {
+        for (const auto& device : devices) {
             partitions.push_back(
                 std::min(partitions.back() + cells.size() / devices.size(),
                          cells.size()));
