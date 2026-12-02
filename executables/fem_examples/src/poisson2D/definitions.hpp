@@ -14,7 +14,6 @@
 namespace cie::fem {
 
 inline std::size_t polynomialOrder = 0;
-inline AllocatorStats integrandAllocatorStats;
 
 /// @brief Number of spatial dimensions the problem is defined on.
 constexpr unsigned Dimension = 2u;

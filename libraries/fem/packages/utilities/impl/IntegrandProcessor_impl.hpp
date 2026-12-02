@@ -70,9 +70,6 @@ struct IntegrandProcessor<Dim, TIntegrand, TQD>::Impl {
     std::unique_ptr<
         typename IntegrandProcessor<Dim, TIntegrand, TQD>::ContextTiling>
         pTiling;
-    /// Shared statistics object measuring the dynamic memory of integrands
-    /// constructed by the integrand factory; null if measurement is disabled.
-    Ptr<AllocatorStats> pIntegrandStats = nullptr;
 
     std::size_t assignWorkRanges() {
         std::size_t iWorkEnd = 0ul;
@@ -118,8 +115,7 @@ IntegrandProcessor<Dim, TIntegrand, TQD>::~IntegrandProcessor() = default;
 template <unsigned Dim, maths::SliceableExpression TIntegrand, class TQD>
 template <CellLike TCell,
           QuadratureRuleFactoryLike<TCell, TQD> TQuadratureRuleFactory,
-          concepts::FunctionWithSignature<TIntegrand, Ref<const TCell>>
-              TIntegrandFactory,
+          IntegrandFactoryLike<TIntegrand, TCell> TIntegrandFactory,
           concepts::FunctionWithSignature<
               void,
               std::span<const VertexID>,
@@ -135,6 +131,18 @@ void IntegrandProcessor<Dim, TIntegrand, TQD>::process(
     using OutContext = typename TIntegrand::OutContext;
 
     CIE_BEGIN_EXCEPTION_TRACING
+
+    AllocatorStats allocationStats;
+    // Integrands constructed by the factory may retain allocators pointing to
+    // the local tracker, so destroy them before the tracker goes out of scope
+    // even if processing exits early.
+    struct IntegrandCleanup {
+        Impl* pImpl;
+
+        ~IntegrandCleanup() { pImpl->cells.clear(); }
+    }; // struct IntegrandCleanup
+    const IntegrandCleanup integrandCleanup{_pImpl.get()};
+
     auto pDefaultProperties = this->makeDefaultProperties();
     const std::size_t batchSize =
         rExecutionProperties.integrandBatchSize.has_value()
@@ -336,7 +344,7 @@ void IntegrandProcessor<Dim, TIntegrand, TQD>::process(
 
         rQuadraturePoints.resize(quadraturePointCount);
         output.resize(outputSize);
-        this->execute(output, rExecutionProperties);
+        this->execute(output, rExecutionProperties, allocationStats);
 
         cellIDs.resize(rCells.size());
         std::transform(rCells.begin(),
@@ -391,21 +399,26 @@ void IntegrandProcessor<Dim, TIntegrand, TQD>::process(
                 // statistics. Do not reset them: earlier integrands may
                 // still own allocations tracked by the same stats object.
                 const std::size_t allocatedBytesBefore =
-                    _pImpl->pIntegrandStats ? _pImpl->pIntegrandStats->current()
-                                            : 0ul;
+                    allocationStats.current();
                 const std::size_t allocationCountBefore =
-                    _pImpl->pIntegrandStats ? _pImpl->pIntegrandStats->count()
-                                            : 0ul;
-                TIntegrand constructedIntegrand = rIntegrandFactory(rCell);
+                    allocationStats.count();
+                TIntegrand constructedIntegrand = [&]() -> TIntegrand {
+                    if constexpr (concepts::FunctionWithSignature<
+                                      TIntegrandFactory,
+                                      TIntegrand,
+                                      Ref<const TCell>,
+                                      Ref<AllocatorStats>>) {
+                        return rIntegrandFactory(rCell, allocationStats);
+                    } else {
+                        return rIntegrandFactory(rCell);
+                    }
+                }();
                 const std::size_t allocatedBytesAfter =
-                    _pImpl->pIntegrandStats ? _pImpl->pIntegrandStats->current()
-                                            : 0ul;
+                    allocationStats.current();
                 const std::size_t integrandMemory =
                     allocatedBytesAfter - allocatedBytesBefore;
                 const std::size_t integrandAllocationCount =
-                    _pImpl->pIntegrandStats ? _pImpl->pIntegrandStats->count() -
-                                                  allocationCountBefore
-                                            : 0ul;
+                    allocationStats.count() - allocationCountBefore;
                 appendCellWork(rCell,
                                std::move(constructedIntegrand),
                                iQuadraturePointBegin,
@@ -433,7 +446,8 @@ IntegrandProcessor<Dim, TIntegrand, TQD>::makeDefaultProperties() const {
 template <unsigned Dim, maths::SliceableExpression TIntegrand, class TQD>
 void IntegrandProcessor<Dim, TIntegrand, TQD>::execute(
     std::span<typename TIntegrand::Value> output,
-    Ref<const Properties> rExecutionProperties) {
+    Ref<const Properties> rExecutionProperties,
+    Ref<const AllocatorStats>) {
     const auto timer = utils::LoggerSingleton::get().startTimer();
     const auto& rQuadraturePoints = _pImpl->quadraturePoints;
     CIE_CHECK(output.size() ==
@@ -494,7 +508,8 @@ ParallelIntegrandProcessor<Dim, TIntegrand, TQD>::ParallelIntegrandProcessor(
 template <unsigned Dim, maths::SliceableExpression TIntegrand, class TQD>
 void ParallelIntegrandProcessor<Dim, TIntegrand, TQD>::execute(
     std::span<typename TIntegrand::Value> output,
-    Ref<const typename Base::Properties> rExecutionProperties) {
+    Ref<const typename Base::Properties> rExecutionProperties,
+    Ref<const AllocatorStats>) {
     const auto timer = utils::LoggerSingleton::get().startTimer();
     const auto& rCells = this->_pImpl->cells;
     const auto& rTiles = this->_pImpl->tiles;

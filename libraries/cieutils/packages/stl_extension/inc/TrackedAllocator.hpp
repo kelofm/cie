@@ -85,7 +85,8 @@ public:
 
     T* allocate(std::size_t count) {
         const std::size_t byteCount = count * sizeof(T);
-        _pStats->reportAllocation(byteCount);
+        if (_pStats)
+            _pStats->reportAllocation(byteCount);
         return _allocator.allocate(count);
     }
 
@@ -93,7 +94,8 @@ public:
         T* pBegin,
         std::size_t count) {
             const std::size_t byteCount = count * sizeof(T);
-            _pStats->reportDeallocation(byteCount);
+            if (_pStats)
+                _pStats->reportDeallocation(byteCount);
             _allocator.deallocate(pBegin, count);
     }
 
@@ -116,7 +118,7 @@ private:
 
     TAllocator<T,Ts...> _allocator;
 
-    AllocatorStats* _pStats;
+    AllocatorStats* _pStats = nullptr;
 }; // class TrackedAllocator
 
 

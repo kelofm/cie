@@ -243,12 +243,12 @@ CIE_TEST_CASE("SYCLIntegrandProcessor dynamically sized integrands",
     static_assert(!std::is_trivially_copyable_v<Integrand>);
     static_assert(cie::BinarySerializable<Integrand>);
 
-    // Allocator statistics measuring the dynamic footprint of each integrand.
-    AllocatorStats stats;
-    TrackedStandardAllocator<Scalar> allocator(std::allocator<Scalar>(), stats);
-
     // Define a bilinear ansatz space over [-1,1]^2 (4 ansatz functions).
-    const auto makeAnsatzDerivatives = [&] {
+    // The integrand factory constructs the tracked derivatives with the
+    // processor-provided allocation tracker.
+    const auto makeAnsatzDerivatives = [](Ref<AllocatorStats> rStats) {
+        TrackedStandardAllocator<Scalar> allocator(std::allocator<Scalar>(),
+                                                   rStats);
         typename Ansatz::AnsatzSet set(
             {Basis(Basis::Coefficients({0.5, 0.5}, allocator)),
              Basis(Basis::Coefficients({0.5, -0.5}, allocator))},
@@ -301,13 +301,15 @@ CIE_TEST_CASE("SYCLIntegrandProcessor dynamically sized integrands",
                 quadraturePoints);
         };
 
-    // The integrand factory constructs integrands with the tracked allocator,
-    // which SYCLIntegrandProcessor measures through the shared statistics.
+    // The integrand factory constructs integrands with the allocator tracker
+    // supplied by the processor.
     const std::array<std::pair<Scalar, Scalar>, 1> materialMap{{{0.0, 1.0}}};
-    const auto integrandFactory =
-        [&](Ref<const ActiveTestCell2D>) -> Integrand {
+    const auto integrandFactory = [&](Ref<const ActiveTestCell2D>,
+                                      Ref<AllocatorStats> rStats) -> Integrand {
         return Integrand(
-            Base(10.0, makeAnsatzDerivatives(), Transform().makeDerivative()),
+            Base(10.0,
+                 makeAnsatzDerivatives(rStats),
+                 Transform().makeDerivative()),
             std::span<const std::pair<Scalar, Scalar>, 1>(materialMap));
     };
 
@@ -316,7 +318,8 @@ CIE_TEST_CASE("SYCLIntegrandProcessor dynamically sized integrands",
     {
         using DeviceIntegrand =
             typename Integrand::template Rebind<LinearAllocator, std::byte>;
-        const Integrand source = integrandFactory(cells.front());
+        AllocatorStats stats;
+        const Integrand source = integrandFactory(cells.front(), stats);
         std::ostringstream serializedStream;
         cie::io::BinarySerializer::serialize(serializedStream, source);
         const std::string serializedString = serializedStream.str();
@@ -385,7 +388,7 @@ CIE_TEST_CASE("SYCLIntegrandProcessor dynamically sized integrands",
     {
         sycl::queue queue(sycl::default_selector_v);
         SYCLIntegrandProcessor<Dimension, Integrand, Scalar> syclProcessor(
-            std::make_shared<sycl::queue>(std::move(queue)), &stats);
+            std::make_shared<sycl::queue>(std::move(queue)));
         syclProcessor.process(std::span<const ActiveTestCell2D>(cells),
                               quadratureRuleFactory,
                               integrandFactory,

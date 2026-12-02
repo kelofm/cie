@@ -152,11 +152,9 @@ struct SYCLIntegrandProcessor<Dim, TIntegrand, TQD>::Impl {
 
 template <unsigned Dim, maths::SliceableExpression TIntegrand, class TQD>
 SYCLIntegrandProcessor<Dim, TIntegrand, TQD>::SYCLIntegrandProcessor(
-    std::shared_ptr<sycl::queue> pQueue,
-    Ptr<AllocatorStats> pIntegrandMemoryStats)
+    std::shared_ptr<sycl::queue> pQueue)
     : _pSYCLImpl(new Impl) {
     _pSYCLImpl->pQueue = std::move(pQueue);
-    this->_pImpl->pIntegrandStats = pIntegrandMemoryStats;
 }
 
 template <unsigned Dim, maths::SliceableExpression TIntegrand, class TQD>
@@ -166,7 +164,8 @@ SYCLIntegrandProcessor<Dim, TIntegrand, TQD>::~SYCLIntegrandProcessor() =
 template <unsigned Dim, maths::SliceableExpression TIntegrand, class TQD>
 void SYCLIntegrandProcessor<Dim, TIntegrand, TQD>::execute(
     std::span<typename TIntegrand::Value> output,
-    Ref<const typename Base::Properties> rExecutionProperties) {
+    Ref<const typename Base::Properties> rExecutionProperties,
+    Ref<const AllocatorStats> rAllocationStats) {
     Ref<sycl::queue> rQueue = *_pSYCLImpl->pQueue;
     const auto& rCells = this->_pImpl->cells;
     const auto& rTiles = this->_pImpl->tiles;
@@ -292,10 +291,13 @@ void SYCLIntegrandProcessor<Dim, TIntegrand, TQD>::execute(
             std::is_default_constructible_v<DeviceIntegrand>,
             "Dynamically sized integrands must be default constructible "
             "after rebinding their allocators");
-        CIE_CHECK(this->_pImpl->pIntegrandStats != nullptr,
-                  "SYCLIntegrandProcessor requires integrand allocator "
-                  "statistics "
-                  "(AllocatorStats) for dynamically sized integrands")
+        if constexpr (!maths::StaticExpression<TIntegrand>) {
+            CIE_CHECK(
+                0ul < rAllocationStats.count(),
+                "SYCLIntegrandProcessor requires dynamically sized integrands "
+                "to be constructed with the allocation tracker passed to the "
+                "integrand factory")
+        }
 
         // Serialize the integrands and lay out the device memory pool. Each
         // cell occupies one pool block: aligned object storage followed by its arena.
@@ -308,11 +310,6 @@ void SYCLIntegrandProcessor<Dim, TIntegrand, TQD>::execute(
         std::size_t poolSize = 0ul;
         for (std::size_t iCell = 0ul; iCell < rCells.size(); ++iCell) {
             const auto& rCell = rCells[iCell];
-            CIE_CHECK(this->_pImpl->pIntegrandStats != nullptr,
-                      "Dynamic integrands must be constructed with tracked "
-                      "allocators "
-                      "sharing the statistics object passed to "
-                      "SYCLIntegrandProcessor")
             std::ostringstream stream;
             cie::io::BinarySerializer::serialize(stream, rCell.integrand);
             const std::string bytes = stream.str();

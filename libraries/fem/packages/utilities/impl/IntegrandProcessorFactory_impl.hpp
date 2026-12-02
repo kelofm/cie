@@ -60,12 +60,10 @@ IntegrandProcessorFactory<D, TI, TQD>::make(
             const std::size_t iLastCell =
                 packages.empty() ? 0ul : packages.back().range.back();
 
-            /// @todo the allocator stats have to be moved somewhere else, this is just a dummy
-            AllocatorStats allocatorStats;
             packages.emplace_back(WorkPackage{
                 .pProcessor =
                     std::make_unique<SYCLIntegrandProcessor<D, TI, TQD>>(
-                        std::make_shared<sycl::queue>(device), &allocatorStats),
+                        std::make_shared<sycl::queue>(device)),
                 .range{iLastCell,
                        std::min(iLastCell + cellCount / devices.size(),
                                 cellCount)}});

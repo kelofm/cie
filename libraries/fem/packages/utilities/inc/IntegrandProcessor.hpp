@@ -8,6 +8,7 @@
 // --- Utility Includes ---
 #include "packages/compile_time/packages/concepts/inc/functional.hpp"
 #include "packages/concurrency/inc/ThreadPoolBase.hpp"
+#include "packages/stl_extension/inc/TrackedAllocator.hpp"
 
 // --- STL Includes ---
 #include <array>
@@ -16,6 +17,19 @@
 #include <optional>
 
 namespace cie::fem {
+
+/// @brief A factory constructing an integrand for a cell.
+/// @details Factories may either ignore allocation tracking or accept the
+///          processor's allocation tracker to have their tracked allocations
+///          measured. The latter is required for dynamically sized integrands
+///          offloaded to SYCL.
+template <class TFactory, class TIntegrand, class TCell>
+concept IntegrandFactoryLike =
+    concepts::FunctionWithSignature<TFactory, TIntegrand, Ref<const TCell>> ||
+    concepts::FunctionWithSignature<TFactory,
+                                    TIntegrand,
+                                    Ref<const TCell>,
+                                    Ref<AllocatorStats>>;
 
 template <unsigned Dim,
           maths::SliceableExpression TIntegrand,
@@ -48,8 +62,7 @@ class IntegrandProcessor {
     template <CellLike TCell,
               QuadratureRuleFactoryLike<TCell, TQuadraturePointData>
                   TQuadratureRuleFactory,
-              concepts::FunctionWithSignature<TIntegrand, Ref<const TCell>>
-                  TIntegrandFactory,
+              IntegrandFactoryLike<TIntegrand, TCell> TIntegrandFactory,
               concepts::FunctionWithSignature<
                   void,
                   std::span<const VertexID>,
@@ -64,7 +77,8 @@ class IntegrandProcessor {
 
     protected:
     virtual void execute(std::span<typename TIntegrand::Value> output,
-                         Ref<const Properties> rExecutionProperties);
+                         Ref<const Properties> rExecutionProperties,
+                         Ref<const AllocatorStats> rAllocationStats);
 
     struct Impl;
     std::unique_ptr<Impl> _pImpl;
@@ -81,9 +95,9 @@ class ParallelIntegrandProcessor
     private:
     using Base = IntegrandProcessor<Dim, TIntegrand, TQuadraturePointData>;
 
-    void
-    execute(std::span<typename TIntegrand::Value> output,
-            Ref<const typename Base::Properties> rExecutionProperties) override;
+    void execute(std::span<typename TIntegrand::Value> output,
+                 Ref<const typename Base::Properties> rExecutionProperties,
+                 Ref<const AllocatorStats> rAllocationStats) override;
 
     Ptr<mp::ThreadPoolBase> _pThreads;
 }; // class ParallelIntegrandProcessor

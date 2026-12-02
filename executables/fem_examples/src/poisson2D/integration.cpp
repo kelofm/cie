@@ -69,8 +69,7 @@ void integrateStiffness(Ref<const Mesh> rMesh,
             integrandProcessors.emplace_back(
                 std::make_unique<
                     SYCLIntegrandProcessor<Dimension, Integrand, Scalar>>(
-                    std::make_shared<sycl::queue>(device),
-                    &integrandAllocatorStats));
+                    std::make_shared<sycl::queue>(device)));
         } // for device in devices
         partitions.back() = cells.size();
     } else if (integrandProcessorDeviceName == "host") {
@@ -120,13 +119,36 @@ void integrateStiffness(Ref<const Mesh> rMesh,
         return rMesh.makeQuadratureRule(rCell);
     };
 
-    const auto integrandFactory = [&rMesh](Ref<const Cell> rCell) -> Integrand {
+    const auto makeTrackedAnsatzDerivative =
+        [](Ref<const Ansatz> rAnsatz,
+           Ref<AllocatorStats> rAllocationStats) -> Ansatz::Derivative {
+        TrackedStandardAllocator<Scalar> scalarAllocator(
+            std::allocator<Scalar>(), rAllocationStats);
+        TrackedStandardAllocator<Basis> basisAllocator(std::allocator<Basis>(),
+                                                       rAllocationStats);
+        std::array<typename Ansatz::AnsatzSet, Dimension> sets;
+        for (unsigned iAxis = 0u; iAxis < Dimension; ++iAxis) {
+            sets[iAxis] = typename Ansatz::AnsatzSet(basisAllocator);
+            const auto basisFunctions = rAnsatz.ansatzSet(iAxis);
+            sets[iAxis].reserve(basisFunctions.size());
+            for (Ref<const Basis> rBasis : basisFunctions)
+                sets[iAxis].emplace_back(rBasis.coefficients(),
+                                         scalarAllocator);
+        }
+        return typename Ansatz::Derivative(std::move(sets), basisAllocator);
+    };
+
+    const auto integrandFactory =
+        [&rMesh, &makeTrackedAnsatzDerivative](
+            Ref<const Cell> rCell,
+            Ref<AllocatorStats> rAllocationStats) -> Integrand {
         CIE_CHECK(rMesh.domainMap().size() == 2, "")
         std::span<const std::pair<Mesh::DomainData, Scalar>, 2> domainData(
             rMesh.domainMap().data(), 2);
         return Integrand(
             IntegrandBase(rCell.data(),
-                          rMesh.ansatz(rCell.ansatzID()).makeDerivative(),
+                          makeTrackedAnsatzDerivative(
+                              rMesh.ansatz(rCell.ansatzID()), rAllocationStats),
                           rCell.makeJacobian()),
             domainData);
     };

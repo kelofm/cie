@@ -409,10 +409,8 @@ void generateMesh(
     Ansatz ansatzSpace;
 
     const std::size_t basisCount = polynomialOrder + 1;
-    TrackedStandardAllocator<Scalar> scalarAllocator(std::allocator<Scalar>(),
-                                                     integrandAllocatorStats);
-    TrackedStandardAllocator<Basis> basisAllocator(std::allocator<Basis>(),
-                                                   integrandAllocatorStats);
+    TrackedStandardAllocator<Scalar> scalarAllocator;
+    TrackedStandardAllocator<Basis> basisAllocator;
     std::vector<Basis> basisFunctions;
     std::vector<Basis::Derivative> basisDerivatives;
     basisFunctions.reserve(basisCount);
