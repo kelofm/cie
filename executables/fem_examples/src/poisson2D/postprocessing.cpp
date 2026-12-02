@@ -30,7 +30,7 @@ namespace {
 
 std::uint8_t getFieldComponentCount(Ref<const Mesh> rMesh,
                                     Ref<const Assembler> rAssembler) {
-    const std::size_t spatialDofCount = rMesh.data().dofOrders().size();
+    const std::size_t spatialDofCount = rMesh.dofOrders().size();
     CIE_CHECK(0 < spatialDofCount, "The mesh has no spatial DoFs")
     CIE_CHECK(
         rAssembler.dofCount() % spatialDofCount == 0,
@@ -193,9 +193,9 @@ void postprocess(std::span<const Scalar> meshBase,
     // Global hierarchical DoF orders for component output.
     const std::uint8_t fieldComponentCount =
         getFieldComponentCount(rMesh, rAssembler);
-    const ComponentDofLayout dofLayout(rMesh.data().dofOrders().size(),
+    const ComponentDofLayout dofLayout(rMesh.dofOrders().size(),
                                        fieldComponentCount);
-    const auto dofOrders = dofLayout.expandOrders(rMesh.data().dofOrders());
+    const auto dofOrders = dofLayout.expandOrders(rMesh.dofOrders());
 
     // Define which polynomial components of the solution we request.
     // In this case, all of them.
@@ -208,12 +208,12 @@ void postprocess(std::span<const Scalar> meshBase,
             rConfiguration["discretization"]["postprocessing"];
 
         // Write the mesh.
-        io.writeCells("cells", rMesh.data().cells());
+        io.writeCells("cells", rMesh.cells());
 
         if (!residualIndicators.empty() || !adaptationMarks.empty()) {
-            CIE_CHECK(residualIndicators.size() == rMesh.data().cells().size(),
+            CIE_CHECK(residualIndicators.size() == rMesh.cells().size(),
                       "Expected one residual indicator per leaf cell")
-            CIE_CHECK(adaptationMarks.size() == rMesh.data().cells().size(),
+            CIE_CHECK(adaptationMarks.size() == rMesh.cells().size(),
                       "Expected one adaptation mark per leaf cell")
             io.writeCellVariables<Scalar>(
                 "cells", {{"residual-indicator", {1}, residualIndicators}});
@@ -223,13 +223,12 @@ void postprocess(std::span<const Scalar> meshBase,
 
         std::vector<std::size_t> refinementLevels;
         std::vector<unsigned> polynomialOrders;
-        refinementLevels.reserve(rMesh.data().cells().size());
-        polynomialOrders.reserve(rMesh.data().cells().size());
-        for (Ref<const Cell> rCell : rMesh.data().cells()) {
-            refinementLevels.push_back(
-                rMesh.data().tree().getLevel(rCell.treeCell()));
+        refinementLevels.reserve(rMesh.cells().size());
+        polynomialOrders.reserve(rMesh.cells().size());
+        for (Ref<const Cell> rCell : rMesh.cells()) {
+            refinementLevels.push_back(rMesh.tree().getLevel(rCell.treeCell()));
             polynomialOrders.push_back(
-                rMesh.data().tree().getDegree(rCell.treeCell()));
+                rMesh.tree().getDegree(rCell.treeCell()));
         }
         io.writeCellVariables<std::size_t>(
             "cells", {{"refinement-level", {1}, refinementLevels}});
@@ -264,25 +263,19 @@ void postprocess(std::span<const Scalar> meshBase,
                         fieldCoefficients[iField].first + "-components",
                         componentStorage[iField]);
 
-                io.writeFieldVariables<Scalar>("cells",
-                                               rMesh,
-                                               rMesh.data().cells(),
-                                               rAssembler,
-                                               componentFields);
+                io.writeFieldVariables<Scalar>(
+                    "cells", rMesh, rMesh.cells(), rAssembler, componentFields);
             } // if write-components
 
-            io.writeFieldVariables<Scalar>("cells",
-                                           rMesh,
-                                           rMesh.data().cells(),
-                                           rAssembler,
-                                           fieldCoefficients);
+            io.writeFieldVariables<Scalar>(
+                "cells", rMesh, rMesh.cells(), rAssembler, fieldCoefficients);
         }
 
         // Write cell IDs.
         if (discretizationConfig["cell-id"].as<bool>()) {
             std::vector<std::size_t> buffer;
-            buffer.reserve(rMesh.data().cells().size());
-            for (Ref<const Cell> rCell : rMesh.data().cells()) {
+            buffer.reserve(rMesh.cells().size());
+            for (Ref<const Cell> rCell : rMesh.cells()) {
                 buffer.push_back(rCell.id());
             }
             io.writeCellVariables<std::size_t>("cells", {{"id", {1}, buffer}});
@@ -292,13 +285,13 @@ void postprocess(std::span<const Scalar> meshBase,
         // to the maximum width using the invalid sentinel.
         if (discretizationConfig["dof-id"].as<bool>()) {
             std::size_t maxAnsatzSize = 0ul;
-            for (Ref<const Cell> rCell : rMesh.data().cells())
+            for (Ref<const Cell> rCell : rMesh.cells())
                 maxAnsatzSize = std::max<std::size_t>(
                     maxAnsatzSize, rAssembler.denseDofs(rCell.id()).size());
 
             std::vector<std::size_t> buffer;
-            buffer.reserve(rMesh.data().cells().size() * maxAnsatzSize);
-            for (Ref<const Cell> rCell : rMesh.data().cells()) {
+            buffer.reserve(rMesh.cells().size() * maxAnsatzSize);
+            for (Ref<const Cell> rCell : rMesh.cells()) {
                 const auto rDoFIDs = rAssembler.denseDofs(rCell.id());
                 buffer.insert(buffer.end(), rDoFIDs.begin(), rDoFIDs.end());
                 buffer.resize(buffer.size() + (maxAnsatzSize - rDoFIDs.size()),
@@ -314,7 +307,7 @@ void postprocess(std::span<const Scalar> meshBase,
             if (domainConfig["type"].as<std::string>() == "default")
                 continue;
             const auto& [rDomainID, rTriangles] =
-                rMesh.data().domainTriangles()[iTesselatedDomain++];
+                rMesh.domainTriangles()[iTesselatedDomain++];
 
             // Write triangulation.
             const std::string domainName = std::format("domain-{}", rDomainID);
@@ -344,7 +337,7 @@ void postprocess(std::span<const Scalar> meshBase,
                     : domainConfig["postprocessing"]["replace-nans"]
                           .as<double>(),
                 rThreads);
-        } // for rDomain, rTriangles in rMesh.data().domainTriangles()
+        } // for rDomain, rTriangles in rMesh.domainTriangles()
 
         // Write dirichlet constraints.
         {

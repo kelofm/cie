@@ -12,7 +12,7 @@
 
 namespace cie::fem {
 
-using RefinementStrategy = HpRefinementStrategy<MeshData, Scalar>;
+using RefinementStrategy = HpRefinementStrategy<Mesh, Scalar>;
 
 /// @brief Construct a configured Poisson hp-refinement strategy.
 [[nodiscard]] std::unique_ptr<RefinementStrategy>
@@ -20,7 +20,7 @@ makeRefinementStrategy(std::string_view type, Scalar fluxJumpWeight);
 
 /// @brief Dörfler h-refinement marking with sibling-based coarsening.
 [[nodiscard]] HpAdaptationPlan
-makeDorflerHAdaptationPlan(Ref<const MeshData> rMeshData,
+makeDorflerHAdaptationPlan(Ref<const Mesh> rMesh,
                            std::span<const Scalar> indicators,
                            const HpRefinementParameters& rParameters);
 

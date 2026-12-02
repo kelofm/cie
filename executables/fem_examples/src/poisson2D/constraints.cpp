@@ -422,7 +422,7 @@ DynamicArray<BoundarySegment> integrateBoundaryConstraints(
          penaltyFactor](Ref<const BoundaryCell> rBoundaryCell) -> LHSIntegrand {
         return makeDirichletPenaltyLHSIntegrand(
             penaltyFactor,
-            rMesh.data().ansatz(rBoundaryCell.ansatzID()),
+            rMesh.ansatz(rBoundaryCell.ansatzID()),
             rBoundaryCell.makeSpatialTransform(),
             rBoundaryCell.getEmbeddingCell());
     };
@@ -432,7 +432,7 @@ DynamicArray<BoundarySegment> integrateBoundaryConstraints(
         return makeDirichletPenaltyRHSIntegrand(
             DirichletBoundary(rBoundaryCell.state()),
             penaltyFactor,
-            rMesh.data().ansatz(rBoundaryCell.ansatzID()),
+            rMesh.ansatz(rBoundaryCell.ansatzID()),
             rBoundaryCell.makeSpatialTransform(),
             rBoundaryCell.getEmbeddingCell());
     };
@@ -457,8 +457,7 @@ DynamicArray<BoundarySegment> integrateBoundaryConstraints(
         for (std::size_t iCell = 0ul; iCell < cellIDs.size(); ++iCell) {
             const auto& rEmbeddingCell =
                 boundaryCellByID(cellIDs[iCell]).getEmbeddingCell();
-            localSizes[iCell] =
-                rMesh.data().ansatz(rEmbeddingCell.ansatzID()).size();
+            localSizes[iCell] = rMesh.ansatz(rEmbeddingCell.ansatzID()).size();
             resultOffsets[iCell + 1] =
                 resultOffsets[iCell] + localSizes[iCell] * localSizes[iCell];
         } // for iCell
@@ -487,8 +486,7 @@ DynamicArray<BoundarySegment> integrateBoundaryConstraints(
         for (std::size_t iCell = 0ul; iCell < cellIDs.size(); ++iCell) {
             const auto& rEmbeddingCell =
                 boundaryCellByID(cellIDs[iCell]).getEmbeddingCell();
-            localSizes[iCell] =
-                rMesh.data().ansatz(rEmbeddingCell.ansatzID()).size();
+            localSizes[iCell] = rMesh.ansatz(rEmbeddingCell.ansatzID()).size();
             resultOffsets[iCell + 1] = resultOffsets[iCell] + localSizes[iCell];
         } // for iCell
 

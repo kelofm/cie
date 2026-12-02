@@ -189,10 +189,10 @@ void VTKHDF::Output::writeFieldVariables(
     const std::size_t dofCount = rAssembler.dofCount();
 
     // Sanity checks.
-    CIE_CHECK(cells.size() == rMesh.data().cells().size(),
+    CIE_CHECK(cells.size() == rMesh.cells().size(),
               std::format("number of cells in the mesh({}) does not match the "
                           "number of provided cells ({})",
-                          rMesh.data().cells().size(),
+                          rMesh.cells().size(),
                           cells.size()))
     const std::size_t cellCount = cells.size();
     constexpr std::size_t pointsPerCell =
@@ -201,7 +201,7 @@ void VTKHDF::Output::writeFieldVariables(
     std::size_t dofComponentCount = 1;
     if (!cells.empty()) {
         const std::size_t basisCount =
-            rMesh.data().ansatz(cells.front().ansatzID()).size();
+            rMesh.ansatz(cells.front().ansatzID()).size();
         CIE_CHECK(0 < basisCount, "The cell ansatz has no functions")
         const auto localDofs = rAssembler.denseDofs(cells.front().id());
         CIE_CHECK(
@@ -238,7 +238,7 @@ void VTKHDF::Output::writeFieldVariables(
             Ref<std::vector<TValue>> rAnsatzBuffer,
             Ref<std::vector<TValue>> rExpressionBuffer) -> void {
         Ref<const TCell> rCell = cells[iCell];
-        const auto& rAnsatz = rMesh.data().ansatz(rCell.ansatzID());
+        const auto& rAnsatz = rMesh.ansatz(rCell.ansatzID());
         rAnsatzBuffer.resize(rAnsatz.size());
         rExpressionBuffer.resize(rAnsatz.bufferSize());
 

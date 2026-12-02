@@ -21,9 +21,8 @@ namespace cie::fem {
 
 namespace {
 
-Scalar materialScale(Ref<const MeshData> rMeshData,
-                     MeshData::DomainData domain) {
-    for (const auto& [id, scale] : rMeshData.domainMap())
+Scalar materialScale(Ref<const Mesh> rMesh, Mesh::DomainData domain) {
+    for (const auto& [id, scale] : rMesh.domainMap())
         if (id == domain)
             return scale;
     return Scalar(0);
@@ -51,13 +50,13 @@ class PoissonIndicatorUtilities {
         return value;
     }
 
-    static Scalar normalDerivative(Ref<const MeshData> rMeshData,
+    static Scalar normalDerivative(Ref<const Mesh> rMesh,
                                    Ref<const Cell> rCell,
                                    std::span<const Scalar> solution,
                                    unsigned axis,
                                    std::span<const Scalar, Dimension> point) {
         const auto& box = rCell.boundingBox();
-        const auto& ansatz = rMeshData.ansatz(rCell.ansatzID());
+        const auto& ansatz = rMesh.ansatz(rCell.ansatzID());
         const auto basis = ansatz.ansatzSet();
         constexpr Size BasisCapacity =
             std::numeric_limits<std::uint8_t>::max() + Size(1);
@@ -103,10 +102,10 @@ class PoissonIndicatorUtilities {
     }
 };
 
-std::vector<Scalar> computePoissonIndicators(Ref<const MeshData> rMeshData,
+std::vector<Scalar> computePoissonIndicators(Ref<const Mesh> rMesh,
                                              std::span<const Scalar> solution,
                                              Scalar fluxJumpWeight) {
-    const auto cells = rMeshData.cells();
+    const auto cells = rMesh.cells();
     std::vector<Scalar> indicatorNormsSquared(cells.size(), Scalar(0));
 
     using FirstDerivative = typename Basis::Derivative;
@@ -120,7 +119,7 @@ std::vector<Scalar> computePoissonIndicators(Ref<const MeshData> rMeshData,
     for (std::size_t iCell = 0; iCell < cells.size(); ++iCell) {
         const Cell& rCell = cells[iCell];
         const Cell& rConstCell = rCell;
-        const auto& rAnsatz = rMeshData.ansatz(rConstCell.ansatzID());
+        const auto& rAnsatz = rMesh.ansatz(rConstCell.ansatzID());
 
         std::array<std::span<const Basis>, Dimension> basisSets;
         std::array<std::vector<SecondDerivative>, Dimension>
@@ -165,7 +164,7 @@ std::vector<Scalar> computePoissonIndicators(Ref<const MeshData> rMeshData,
         CIE_CHECK(dofs.size() == rAnsatz.size(),
                   "The cell's DoF map does not match its ansatz")
 
-        auto quadratureRule = rMeshData.makeQuadratureRule(rConstCell);
+        auto quadratureRule = rMesh.makeQuadratureRule(rConstCell);
         Scalar residualNormSquared = 0;
         while (true) {
             const unsigned pointCount = quadratureRule(quadratureBatch);
@@ -225,7 +224,7 @@ std::vector<Scalar> computePoissonIndicators(Ref<const MeshData> rMeshData,
 
                 // This benchmark has no volumetric source: R_K = -kappa Δu_h.
                 const Scalar residual =
-                    -materialScale(rMeshData, rPoint.data()) * laplacian;
+                    -materialScale(rMesh, rPoint.data()) * laplacian;
                 residualNormSquared +=
                     rPoint.weight() * jacobianDeterminant * residual * residual;
             }
@@ -236,7 +235,7 @@ std::vector<Scalar> computePoissonIndicators(Ref<const MeshData> rMeshData,
     }
 
     if (fluxJumpWeight > 0) {
-        const auto& tree = rMeshData.tree();
+        const auto& tree = rMesh.tree();
         std::vector<Cell::BoundingBox> boxes;
         boxes.reserve(cells.size());
         for (const Cell& cell : cells)
@@ -310,28 +309,22 @@ std::vector<Scalar> computePoissonIndicators(Ref<const MeshData> rMeshData,
                             std::array<Scalar, Dimension> positivePoint = point;
                             negativePoint[axis] -= offset;
                             positivePoint[axis] += offset;
-                            std::array<MeshData::DomainData, 1>
-                                negativeDomain{};
-                            std::array<MeshData::DomainData, 1>
-                                positiveDomain{};
-                            rMeshData.subdomain(negativePoint, negativeDomain);
-                            rMeshData.subdomain(positivePoint, positiveDomain);
+                            std::array<Mesh::DomainData, 1> negativeDomain{};
+                            std::array<Mesh::DomainData, 1> positiveDomain{};
+                            rMesh.subdomain(negativePoint, negativeDomain);
+                            rMesh.subdomain(positivePoint, positiveDomain);
                             if (negativeDomain[0] == 0 ||
                                 positiveDomain[0] == 0)
                                 continue;
 
                             const Scalar negativeFlux =
-                                materialScale(rMeshData, negativeDomain[0]) *
+                                materialScale(rMesh, negativeDomain[0]) *
                                 PoissonIndicatorUtilities::normalDerivative(
-                                    rMeshData,
-                                    cells[iCell],
-                                    solution,
-                                    axis,
-                                    point);
+                                    rMesh, cells[iCell], solution, axis, point);
                             const Scalar positiveFlux =
-                                materialScale(rMeshData, positiveDomain[0]) *
+                                materialScale(rMesh, positiveDomain[0]) *
                                 PoissonIndicatorUtilities::normalDerivative(
-                                    rMeshData,
+                                    rMesh,
                                     cells[neighborOrdinal],
                                     solution,
                                     axis,
@@ -362,20 +355,20 @@ std::vector<Scalar> computePoissonIndicators(Ref<const MeshData> rMeshData,
 
 class PoissonRefinementStrategy : public RefinementStrategy {
     public:
-    HpAdaptationPlan
-    makePlan(Ref<const MeshData> rMeshData,
+    [[nodiscard]] HpAdaptationPlan
+    makePlan(Ref<const Mesh> rMesh,
              std::span<const Scalar> indicators,
              const HpRefinementParameters& rParameters) const final {
-        return makeDorflerHAdaptationPlan(rMeshData, indicators, rParameters);
+        return makeDorflerHAdaptationPlan(rMesh, indicators, rParameters);
     }
 };
 
 class ResidualRefinementStrategy final : public PoissonRefinementStrategy {
     public:
-    std::vector<Scalar>
-    computeIndicators(Ref<const MeshData> rMeshData,
+    [[nodiscard]] std::vector<Scalar>
+    computeIndicators(Ref<const Mesh> rMesh,
                       std::span<const Scalar> solution) const override {
-        return computePoissonIndicators(rMeshData, solution, Scalar(0));
+        return computePoissonIndicators(rMesh, solution, Scalar(0));
     }
 };
 
@@ -385,10 +378,10 @@ class ResidualFluxJumpRefinementStrategy final
     explicit ResidualFluxJumpRefinementStrategy(Scalar fluxJumpWeight)
         : _fluxJumpWeight(fluxJumpWeight) {}
 
-    std::vector<Scalar>
-    computeIndicators(Ref<const MeshData> rMeshData,
+    [[nodiscard]] std::vector<Scalar>
+    computeIndicators(Ref<const Mesh> rMesh,
                       std::span<const Scalar> solution) const override {
-        return computePoissonIndicators(rMeshData, solution, _fluxJumpWeight);
+        return computePoissonIndicators(rMesh, solution, _fluxJumpWeight);
     }
 
     private:
@@ -397,7 +390,7 @@ class ResidualFluxJumpRefinementStrategy final
 
 } // namespace
 
-std::unique_ptr<RefinementStrategy>
+[[nodiscard]] std::unique_ptr<RefinementStrategy>
 makeRefinementStrategy(std::string_view type, Scalar fluxJumpWeight) {
     if (type == "residual")
         return std::make_unique<ResidualRefinementStrategy>();
@@ -408,15 +401,15 @@ makeRefinementStrategy(std::string_view type, Scalar fluxJumpWeight) {
               std::format("unsupported refinement strategy '{}'", type))
 }
 
-HpAdaptationPlan
-makeDorflerHAdaptationPlan(Ref<const MeshData> rMeshData,
+[[nodiscard]] HpAdaptationPlan
+makeDorflerHAdaptationPlan(Ref<const Mesh> rMesh,
                            std::span<const Scalar> indicators,
                            const HpRefinementParameters& rParameters) {
     const Scalar refineFraction = rParameters.refineFraction;
     const Scalar coarsenFraction = rParameters.coarsenFraction;
     const unsigned minDepth = rParameters.minDepth;
     const unsigned maxDepth = rParameters.maxDepth;
-    CIE_CHECK(indicators.size() == rMeshData.cells().size(),
+    CIE_CHECK(indicators.size() == rMesh.cells().size(),
               "One residual indicator is required per leaf cell")
     CIE_CHECK(0 < refineFraction && refineFraction <= 1,
               "The refine fraction must lie in (0, 1]")
@@ -425,8 +418,8 @@ makeDorflerHAdaptationPlan(Ref<const MeshData> rMeshData,
     CIE_CHECK(minDepth <= maxDepth,
               "The minimum refinement depth must not exceed the maximum")
 
-    const auto& rTree = rMeshData.tree();
-    const auto cells = rMeshData.cells();
+    const auto& rTree = rMesh.tree();
+    const auto cells = rMesh.cells();
     std::vector<HpAdaptationMark> marks;
     marks.reserve(cells.size());
     std::vector<Size> leafOrdinal(rTree.cellCount(), rTree.invalidCellIndex);
@@ -469,7 +462,7 @@ makeDorflerHAdaptationPlan(Ref<const MeshData> rMeshData,
 
     // Coarsen only complete sibling groups whose indicators are uniformly
     // small. The action is recorded on each child so it can be visualized on
-    // the current leaf mesh; MeshData applies it to their common parent.
+    // the current leaf mesh; Mesh applies it to their common parent.
     const Scalar coarsenThreshold = coarsenFraction * maximumIndicator;
     std::vector<std::vector<Size>> children(rTree.cellCount());
     rTree.forEachCell([&](Size cell) {

@@ -2,7 +2,6 @@
 #include "poisson2D/definitions.hpp"
 #include "poisson2D/adaptivity.hpp"
 #include "poisson2D/configuration.hpp"
-#include "poisson2D/MeshData.hpp"
 #include "poisson2D/mesh.hpp"
 #include "poisson2D/integration.hpp"
 #include "poisson2D/constraints.hpp"
@@ -149,19 +148,19 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
                        bboxEnd.end(),
                        bboxBase.begin(),
                        bboxLengths.begin(),
-                       std::minus<Scalar>());
+                       std::minus<>());
     }
 
     // Read domain input and extend mesh boundaries if necessary.
-    std::vector<std::pair<MeshData::DomainData, std::vector<Scalar>>>
+    std::vector<std::pair<Mesh::DomainData, std::vector<Scalar>>>
         domainTriangles;
-    std::vector<std::pair<MeshData::DomainData, Scalar>> domainMap;
+    std::vector<std::pair<Mesh::DomainData, Scalar>> domainMap;
     domainMap.emplace_back(domainMap.size(), 0);
 
     for (const auto& domainConfiguration : rConfiguration["domains"]) {
         const std::string domainType =
             domainConfiguration["type"].as<std::string>();
-        const MeshData::DomainData domainID = domainMap.size();
+        const Mesh::DomainData domainID = domainMap.size();
 
         // Current settings define the default (fictitious) domain.
         if (domainType == "default") {
@@ -194,7 +193,7 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
                  rConfiguration["discretization"]);
 
     if (useResidualRefinement)
-        mesh.data().refineToMinimumDepth(refinementParameters.minDepth);
+        mesh.refineToMinimumDepth(refinementParameters.minDepth);
 
     // All finite-element objects are regenerated from the tree at the start of
     // every iteration. Only the tree (including its p-orders) survives an
@@ -215,7 +214,7 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
         auto iterationLog = utils::LoggerSingleton::get().newBlock(
             std::format("adaptivity iteration {}", iIteration + 1u));
 
-        mesh.data().rebuildDiscretization();
+        mesh.rebuildDiscretization();
         assembler = Assembler();
 
         // Assign DoFs from the tree. Every object below is iteration-local;
@@ -223,13 +222,13 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
         {
             auto logBlock = utils::LoggerSingleton::get().newBlock(
                 "assign degrees of freedom");
-            for (Ref<const Cell> rCell : mesh.data().cells())
+            for (Ref<const Cell> rCell : mesh.cells())
                 assembler.addCell(rCell.id(), rCell.dofs());
             std::cout << "assigned " << assembler.dofCount() << " DoFs\n";
         }
 
         // Build the BVH used by embedded-boundary integration and postprocessing.
-        bvh.emplace(makeBoundingVolumeHierarchy(mesh.data().cells()));
+        bvh.emplace(makeBoundingVolumeHierarchy(mesh.cells()));
 
         rowExtents.clear();
         columnIndices.clear();
@@ -250,7 +249,7 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
         linalg::CSRView<Scalar, int> lhs(
             columnCount, rowExtents, columnIndices, entries);
         integrateStiffness(mesh,
-                           mesh.data().cells(),
+                           mesh.cells(),
                            assembler,
                            lhs,
                            rConfiguration["discretization"]["integration"],
@@ -265,7 +264,7 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
                                          tesselatedBoundary,
                                          assembler,
                                          bvh.value(),
-                                         mesh.data().cells(),
+                                         mesh.cells(),
                                          lhs,
                                          constraintRowExtents,
                                          constraintColumnIndices,
@@ -302,10 +301,9 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
             break;
         }
 
-        indicators =
-            refinementStrategy->computeIndicators(mesh.data(), solution);
+        indicators = refinementStrategy->computeIndicators(mesh, solution);
         const HpAdaptationPlan plan = refinementStrategy->makePlan(
-            mesh.data(), indicators, refinementParameters);
+            mesh, indicators, refinementParameters);
         adaptationMarkCodes = makeAdaptationMarkCodes(plan);
 
         Size refineMarkCount = 0;
@@ -329,12 +327,11 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
         if (!plan.hasChanges() || reachedIterationLimit)
             break;
 
-        if (!mesh.data().tree().applyAdaptationPlan(
-                plan,
-                refinementParameters.minDepth,
-                refinementParameters.maxDepth,
-                refinementParameters.minDegree,
-                refinementParameters.maxDegree))
+        if (!mesh.tree().applyAdaptationPlan(plan,
+                                             refinementParameters.minDepth,
+                                             refinementParameters.maxDepth,
+                                             refinementParameters.minDegree,
+                                             refinementParameters.maxDegree))
             break;
     }
 

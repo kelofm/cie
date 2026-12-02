@@ -97,7 +97,7 @@ void AnsatzSpacePostprocessor<TA, PhysicalDimension>::interpolate(
                           fieldValues.size(),
                           out.size()))
 
-    const auto& rCells = rMesh.data().cells();
+    const auto& rCells = rMesh.cells();
     const std::size_t pointCount = physicalPoints.size() / PhysicalDimension;
 
     //using TCell = typename std::remove_cvref_t<decltype(rCells)>::value_type;
@@ -147,7 +147,7 @@ void AnsatzSpacePostprocessor<TA, PhysicalDimension>::interpolate(
 
             // Resize required buffers.
             const auto rDoFs = rAssembler.denseDofs(rCell.id());
-            Ref<const TA> rAnsatz = rMesh.data().ansatz(rCell.ansatzID());
+            Ref<const TA> rAnsatz = rMesh.ansatz(rCell.ansatzID());
             rDoFIndexBuffer.resize(rDoFs.size());
             rAnsatzValueBuffer.resize(rAnsatz.size());
             rAnsatzBuffer.resize(rAnsatz.bufferSize());
