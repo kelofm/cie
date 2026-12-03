@@ -8,9 +8,10 @@ Language: Cpp
 IndentWidth: 4
 TabWidth: 4
 UseTab: Never
-AccessModifierOffset: 0
+AccessModifierOffset: -4
 IndentAccessModifiers: false
 NamespaceIndentation: None
+IndentPPDirectives: BeforeHash
 
 # Line length
 # ColumnLimit: 110
