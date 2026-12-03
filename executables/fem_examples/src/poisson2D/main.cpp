@@ -29,42 +29,16 @@
 
 namespace cie::fem {
 
-void readTesselatedDomain(Ref<std::istream> rStream,
-                          Ref<std::vector<Scalar>> rOutput,
-                          std::span<Scalar, Dimension> bboxBase,
-                          std::span<Scalar, Dimension> bboxLengths) {
+[[nodiscard]] geo::stack::Box<Dimension, Scalar>
+readTesselatedDomain(Ref<std::istream> rStream,
+                     Ref<cie::io::STL<Scalar, Dimension>> rSTL) {
     CIE_BEGIN_EXCEPTION_TRACING
-    std::array<Scalar, Dimension> bboxEnd;
-    std::transform(bboxBase.begin(),
-                   bboxBase.end(),
-                   bboxLengths.begin(),
-                   bboxEnd.begin(),
-                   std::plus<Scalar>());
+        // Read the provided STL input.
+        cie::io::STLIO::Input<Scalar, Dimension> io(rStream);
+        io.execute(rSTL);
 
-    // Read the provided STL input.
-    cie::io::STLIO::Input<Scalar, Dimension> io(rStream);
-    rOutput.resize(io.triangleCount() * 3 * Dimension);
-    io.execute(rOutput);
-
-    // Extend the bounding box.
-    std::cout << std::endl;
-    for (std::size_t iVertex = 0ul; iVertex < 3 * io.triangleCount();
-         ++iVertex) {
-        for (unsigned iDimension = 0u; iDimension < Dimension; ++iDimension) {
-            bboxBase[iDimension] =
-                std::min<Scalar>(bboxBase[iDimension],
-                                 rOutput[iVertex * Dimension + iDimension]);
-            bboxEnd[iDimension] = std::max<Scalar>(
-                bboxEnd[iDimension], rOutput[iVertex * Dimension + iDimension]);
-        }
-    }
-
-    // Set the bounding box.
-    std::transform(bboxEnd.begin(),
-                   bboxEnd.end(),
-                   bboxBase.begin(),
-                   bboxLengths.begin(),
-                   std::minus<Scalar>());
+        // Extend the bounding box.
+        return rSTL.bounds();
     CIE_END_EXCEPTION_TRACING
 }
 
@@ -121,35 +95,13 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
     }
     Mesh mesh;
     mp::ThreadPoolBase threads;
+    std::optional<cie::geo::stack::Box<Dimension, Scalar>> maybeBoundingBox;
 
     // Read the dirichlet input and set mesh boundaries.
     const auto tesselatedBoundary =
         makeBoundary(rConfiguration["dirichlet-1d"]);
-    std::array<Scalar, 2> bboxBase{std::numeric_limits<Scalar>::max(),
-                                   std::numeric_limits<Scalar>::max()},
-        bboxLengths{std::numeric_limits<Scalar>::lowest(),
-                    std::numeric_limits<Scalar>::lowest()};
-
-    {
-        std::array<Scalar, 2> bboxEnd = bboxLengths;
-        for (const auto& rSegment : tesselatedBoundary) {
-            for (unsigned iPoint = 0u; iPoint < 2; ++iPoint) {
-                for (unsigned iDimension = 0u; iDimension < Dimension;
-                     ++iDimension) {
-                    bboxBase[iDimension] =
-                        std::min<Scalar>(bboxBase[iDimension],
-                                         rSegment[iDimension + iPoint * 2]);
-                    bboxEnd[iDimension] = std::max<Scalar>(
-                        bboxEnd[iDimension], rSegment[iDimension + iPoint * 2]);
-                } // for iDimension
-            } // for iPoint
-        } // for rSegment
-        std::transform(bboxEnd.begin(),
-                       bboxEnd.end(),
-                       bboxBase.begin(),
-                       bboxLengths.begin(),
-                       std::minus<>());
-    }
+    /// @todo Construct the bounding box of the boundary, and
+    ///       check it later on that the domain actually includes it.
 
     // Read domain input and extend mesh boundaries if necessary.
     std::vector<std::pair<Mesh::DomainData, std::vector<Scalar>>>
@@ -175,8 +127,18 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
                 std::format("reading {}", domainFilePath.string()));
             domainTriangles.push_back({domainID, {}});
             std::ifstream stlFile(domainFilePath, std::ios::binary);
-            readTesselatedDomain(
-                stlFile, domainTriangles.back().second, bboxBase, bboxLengths);
+            cie::io::STL<Scalar, Dimension> stl;
+            const auto domainBoundingBox = readTesselatedDomain(stlFile, stl);
+
+            if (maybeBoundingBox.has_value())
+                geo::stack::extend(maybeBoundingBox.value(), domainBoundingBox);
+            else
+                maybeBoundingBox.emplace(domainBoundingBox);
+
+            domainTriangles.back().second.resize(stl.coordinates().size());
+            std::copy(stl.coordinates().begin(),
+                      stl.coordinates().end(),
+                      domainTriangles.back().second.begin());
             domainMap.emplace_back(domainID,
                                    domainConfiguration["scale"].as<double>());
         } else
@@ -186,8 +148,8 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
 
     // Fill the mesh with cells and boundaries.
     generateMesh(mesh,
-                 bboxBase,
-                 bboxLengths,
+                 maybeBoundingBox.value().base(),
+                 maybeBoundingBox.value().lengths(),
                  std::move(domainTriangles),
                  domainMap,
                  rConfiguration["discretization"]);
@@ -342,8 +304,8 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
     const std::span<const Scalar> load(constraintGaps);
     CIE_CHECK(bvh.has_value(), "Adaptivity loop did not produce a solution") {
         auto logBlock = utils::LoggerSingleton::get().newBlock("postprocess");
-        postprocess(bboxBase,
-                    bboxLengths,
+        postprocess(maybeBoundingBox.value().base(),
+                    maybeBoundingBox.value().lengths(),
                     lhs,
                     solution,
                     rhs,
@@ -388,39 +350,39 @@ int main(int argc, const char** argv) {
 
     // Read the provided configuration file.
     CIE_BEGIN_EXCEPTION_TRACING
-    std::cout << "Read input configuration from " << configPath << ".\n";
-    std::ifstream configFile(configPath);
-    configuration = cie::io::JSONObject(configFile);
+        std::cout << "Read input configuration from " << configPath << ".\n";
+        std::ifstream configFile(configPath);
+        configuration = cie::io::JSONObject(configFile);
     CIE_END_EXCEPTION_TRACING
 
     // Validate the provided configuration and apply defaults to it.
     CIE_BEGIN_EXCEPTION_TRACING
-    cie::io::JSONSchema configSchema;
-    cie::fem::makeSchema(configSchema);
-    configSchema.validateAndFillDefaults(configuration);
+        cie::io::JSONSchema configSchema;
+        cie::fem::makeSchema(configSchema);
+        configSchema.validateAndFillDefaults(configuration);
 
-    const auto& rMaybeSchemaPath = configuration["write-schema"];
-    if (!rMaybeSchemaPath.is<std::nullptr_t>()) {
-        const std::filesystem::path schemaPath =
-            rMaybeSchemaPath.as<std::string>();
-        configSchema.resolve();
-        std::ofstream file(schemaPath);
-        file << configSchema;
-    }
+        const auto& rMaybeSchemaPath = configuration["write-schema"];
+        if (!rMaybeSchemaPath.is<std::nullptr_t>()) {
+            const std::filesystem::path schemaPath =
+                rMaybeSchemaPath.as<std::string>();
+            configSchema.resolve();
+            std::ofstream file(schemaPath);
+            file << configSchema;
+        }
     CIE_END_EXCEPTION_TRACING
 
     // Write the augmented configuration.
     CIE_BEGIN_EXCEPTION_TRACING
-    const auto& rMaybeAppliedConfigPath =
-        configuration["write-applied-configuration"];
-    if (!rMaybeAppliedConfigPath.is<std::nullptr_t>()) {
-        const std::filesystem::path appliedConfigPath =
-            rMaybeAppliedConfigPath.as<std::string>();
-        std::cout << "Write applied configuration to " << appliedConfigPath
-                  << ".\n";
-        std::ofstream appliedConfigFile(appliedConfigPath);
-        configuration.prettyPrint(appliedConfigFile);
-    }
+        const auto& rMaybeAppliedConfigPath =
+            configuration["write-applied-configuration"];
+        if (!rMaybeAppliedConfigPath.is<std::nullptr_t>()) {
+            const std::filesystem::path appliedConfigPath =
+                rMaybeAppliedConfigPath.as<std::string>();
+            std::cout << "Write applied configuration to " << appliedConfigPath
+                      << ".\n";
+            std::ofstream appliedConfigFile(appliedConfigPath);
+            configuration.prettyPrint(appliedConfigFile);
+        }
     CIE_END_EXCEPTION_TRACING
 
     try {

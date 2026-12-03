@@ -35,10 +35,10 @@ using Basis = maths::Polynomial<Scalar, -1, TrackedStandardAllocator<Scalar>>;
 using Ansatz =
     maths::AnsatzSpace<Basis, Dimension, TrackedStandardAllocator<Basis>>;
 
-/// @brief Application-specific payload stored on each finite-element cell.
+/// @brief Application-specific payload stored on each cell.
 using CellData = Scalar;
 
-/// @brief The Poisson example's hp finite-element cell type.
+/// @brief The Poisson example's hp finite cell type.
 using Cell = HpCell<Dimension, Scalar, SpatialTransform, CellData>;
 
 } // namespace cie::fem

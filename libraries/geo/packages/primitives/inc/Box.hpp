@@ -59,6 +59,10 @@ class Box : public Traits<Dimension, TCoordinate> {
     StaticArray<TCoordinate, Dimension> _base, _lengths;
 }; // class Box
 
+template <unsigned Dimension, concepts::Numeric TCoordinate>
+void extend(Ref<Box<Dimension, TCoordinate>> rTarget,
+            Ref<const Box<Dimension, TCoordinate>> rExtension) noexcept;
+
 } // namespace stack
 
 /// @brief Box template.

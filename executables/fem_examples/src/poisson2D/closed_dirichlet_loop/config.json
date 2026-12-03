@@ -14,7 +14,7 @@
         "penalty-factor": 1,
         "integration": {
             "template": {
-                "order": 5,
+                "order": 7,
                 "type": "gauss-legendre-quadrature"
             },
             "type": "kd-tree-quadrature",
@@ -22,20 +22,16 @@
             "min-domain-norm" : 1e-10
         },
         "lhs-integrand": {
-            "batch-size": 1e6,
-            "max-tile-sizes": null,
             "verbosity": 3
         },
         "rhs-integrand": {
-            "batch-size": 1e6,
-            "max-tile-sizes": null,
             "verbosity": 3
         }
     },
     "discretization": {
         "functional": {
             "type": "legendre",
-            "order": 3
+            "order": 5
         },
         "refinement": {
             "type": "residual-flux-jump",
@@ -50,20 +46,17 @@
         },
         "geometric": {
             "type": "cartesian-grid-2d",
-            "resolution": [
-                10,
-                10
-            ],
+            "resolution": [1e1, 1e1],
             "discard-default-cells": true
         },
         "integration": {
             "type": "kd-tree-quadrature",
-            "batch-size": 1e6,
+            "batch-size": 1e5,
             "max-tile-sizes": null,
             "device": "host",
             "verbosity": 3,
             "template": {
-                "order": 4,
+                "order": 6,
                 "type": "gauss-legendre-quadrature"
             }
         },

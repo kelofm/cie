@@ -54,3 +54,7 @@ AlignAfterOpenBracket: Align
 AlignOperands: Align
 AlignTrailingComments: true
 InsertNewlineAtEOF: true
+
+# CiE
+MacroBlockBegin: 'CIE_BEGIN_EXCEPTION_TRACING'
+MacroBlockEnd: 'CIE_END_EXCEPTION_TRACING'
