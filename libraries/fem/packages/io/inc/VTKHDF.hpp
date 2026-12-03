@@ -10,6 +10,7 @@
     // --- STL Includes ---
     #include <filesystem>  // std::filesystem::path
     #include <memory>      // std::unique_ptr
+    #include <string>      // std::string
     #include <string_view> // std::string_view
     #include <vector>      // std::vector
 
@@ -29,17 +30,26 @@ struct VTKHDF {
 
         using Prefix = std::filesystem::path;
 
-        [[nodiscard]] std::size_t
+        [[nodiscard]] std::vector<std::size_t>
         attributeShape(Ref<const Prefix> rPrefix) const;
+
+        [[nodiscard]] std::size_t
+        attributeSize(Ref<const Prefix> rPrefix) const;
 
         template <class T>
         void readAttribute(Ref<const Prefix> rPrefix,
                            std::span<T> target) const;
 
         void readAttribute(Ref<const Prefix> rPrefix,
+                           Ref<std::string> rTarget) const;
+
+        void readAttribute(Ref<const Prefix> rPrefix,
                            std::string_view target) const;
 
-        [[nodiscard]] std::size_t datasetShape(Ref<const Prefix> rPrefix) const;
+        [[nodiscard]] std::vector<std::size_t>
+        datasetShape(Ref<const Prefix> rPrefix) const;
+
+        [[nodiscard]] std::size_t datasetSize(Ref<const Prefix> rPrefix) const;
 
         template <class T>
         void readDataset(Ref<const Prefix> rPrefix, std::span<T> target) const;

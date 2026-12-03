@@ -15,6 +15,7 @@
 
     // --- STL Includes ---
     #include <array>   // std::array
+    #include <numeric> // std::accumulate
     #include <variant> // std::variant
     #include <sstream> // std::stringstream
 
@@ -145,8 +146,135 @@ struct VTKHDF::Input::Impl {
 
             std::copy(rPathString.begin(), rPathString.end(), h5Path.begin());
 
-            // Create or wipe the output file.
-            file = H5::H5File(h5Path, H5F_ACC_TRUNC);
+            // Open the input file in read-only mode.
+            file = H5::H5File(h5Path, H5F_ACC_RDONLY);
+        CIE_END_EXCEPTION_TRACING
+    }
+
+    static std::vector<std::size_t> getShape(Ref<const H5::DataSpace> rSpace) {
+        CIE_BEGIN_EXCEPTION_TRACING
+            const int dimensionCount = rSpace.getSimpleExtentNdims();
+            CIE_CHECK(0 <= dimensionCount,
+                      std::format("failed to read dataspace rank: {}",
+                                  dimensionCount))
+
+            std::vector<hsize_t> h5Shape(dimensionCount);
+            if (dimensionCount)
+                rSpace.getSimpleExtentDims(h5Shape.data());
+
+            std::vector<std::size_t> shape(h5Shape.size());
+            std::copy(h5Shape.begin(), h5Shape.end(), shape.begin());
+            return shape;
+        CIE_END_EXCEPTION_TRACING
+    }
+
+    static std::size_t getSize(Ref<const std::vector<std::size_t>> rShape) {
+        return std::accumulate(rShape.begin(),
+                               rShape.end(),
+                               std::size_t{1},
+                               std::multiplies<std::size_t>());
+    }
+
+    static H5::Attribute openAttribute(Ref<const Prefix> rPrefix,
+                                       Ref<const H5::H5File> rFile) {
+        CIE_BEGIN_EXCEPTION_TRACING
+            const auto& rAttributeName = rPrefix.filename().string();
+            return std::visit(
+                [&rAttributeName](auto entity) -> H5::Attribute {
+                    return entity.openAttribute(rAttributeName.c_str());
+                },
+                find(rPrefix.parent_path(), rFile));
+        CIE_END_EXCEPTION_TRACING
+    }
+
+    std::vector<std::size_t> attributeShape(Ref<const Prefix> rPrefix) const {
+        CIE_BEGIN_EXCEPTION_TRACING
+            return getShape(openAttribute(rPrefix, file).getSpace());
+        CIE_END_EXCEPTION_TRACING
+    }
+
+    std::size_t attributeSize(Ref<const Prefix> rPrefix) const {
+        CIE_BEGIN_EXCEPTION_TRACING
+            return getSize(getShape(openAttribute(rPrefix, file).getSpace()));
+        CIE_END_EXCEPTION_TRACING
+    }
+
+    std::vector<std::size_t> datasetShape(Ref<const Prefix> rPrefix) const {
+        CIE_BEGIN_EXCEPTION_TRACING
+            return getShape(findDataset(rPrefix, file).getSpace());
+        CIE_END_EXCEPTION_TRACING
+    }
+
+    std::size_t datasetSize(Ref<const Prefix> rPrefix) const {
+        CIE_BEGIN_EXCEPTION_TRACING
+            return getSize(getShape(findDataset(rPrefix, file).getSpace()));
+        CIE_END_EXCEPTION_TRACING
+    }
+
+    template <class T>
+    void readAttribute(Ref<const Prefix> rPrefix, std::span<T> target) const {
+        CIE_BEGIN_EXCEPTION_TRACING
+            H5::Attribute attribute = openAttribute(rPrefix, file);
+            const std::size_t size = getSize(getShape(attribute.getSpace()));
+            CIE_CHECK(target.size() == size,
+                      std::format("attribute \"{}\" has {} elements, but the "
+                                  "target buffer has {}",
+                                  rPrefix.string(),
+                                  size,
+                                  target.size()))
+            attribute.read(getH5Type<T>(), target.data());
+        CIE_END_EXCEPTION_TRACING
+    }
+
+    void readAttribute(Ref<const Prefix> rPrefix,
+                       Ref<std::string> rTarget) const {
+        CIE_BEGIN_EXCEPTION_TRACING
+            H5::Attribute attribute = openAttribute(rPrefix, file);
+            H5::DataType type = attribute.getDataType();
+            CIE_CHECK(type.getClass() == H5T_STRING,
+                      std::format("attribute \"{}\" is not a string",
+                                  rPrefix.string()))
+
+            H5std_string value;
+            attribute.read(type, value);
+            rTarget.assign(value.c_str(), value.size());
+        CIE_END_EXCEPTION_TRACING
+    }
+
+    void readAttribute(Ref<const Prefix> rPrefix,
+                       std::string_view target) const {
+        CIE_BEGIN_EXCEPTION_TRACING
+            H5::Attribute attribute = openAttribute(rPrefix, file);
+            H5::DataType type = attribute.getDataType();
+            CIE_CHECK(type.getClass() == H5T_STRING,
+                      std::format("attribute \"{}\" is not a string",
+                                  rPrefix.string()))
+
+            H5std_string value;
+            attribute.read(type, value);
+            CIE_CHECK(value.size() <= target.size(),
+                      std::format("attribute \"{}\" has {} characters, but the "
+                                  "target buffer has {}",
+                                  rPrefix.string(),
+                                  value.size(),
+                                  target.size()))
+            std::copy(
+                value.begin(), value.end(), const_cast<char*>(target.data()));
+        CIE_END_EXCEPTION_TRACING
+    }
+
+    template <class T>
+    void readDataset(Ref<const Prefix> rPrefix, std::span<T> target) const {
+        CIE_BEGIN_EXCEPTION_TRACING
+            H5::DataSet dataset = findDataset(rPrefix, file);
+            const std::size_t size = getSize(getShape(dataset.getSpace()));
+            CIE_CHECK(target.size() == size,
+                      std::format("dataset \"{}\" has {} elements, but the "
+                                  "target buffer has {}",
+                                  rPrefix.string(),
+                                  size,
+                                  target.size()))
+            dataset.read(target.data(), getH5Type<T>());
         CIE_END_EXCEPTION_TRACING
     }
 
@@ -160,6 +288,46 @@ VTKHDF::Input::Input(Ref<const std::filesystem::path> rPath)
     : _pImpl(new Impl(rPath)) {}
 
 VTKHDF::Input::~Input() = default;
+
+std::vector<std::size_t>
+VTKHDF::Input::attributeShape(Ref<const Prefix> rPrefix) const {
+    return _pImpl->attributeShape(rPrefix);
+}
+
+std::size_t VTKHDF::Input::attributeSize(Ref<const Prefix> rPrefix) const {
+    return _pImpl->attributeSize(rPrefix);
+}
+
+template <class T>
+void VTKHDF::Input::readAttribute(Ref<const Prefix> rPrefix,
+                                  std::span<T> target) const {
+    _pImpl->readAttribute(rPrefix, target);
+}
+
+void VTKHDF::Input::readAttribute(Ref<const Prefix> rPrefix,
+                                  Ref<std::string> rTarget) const {
+    _pImpl->readAttribute(rPrefix, rTarget);
+}
+
+void VTKHDF::Input::readAttribute(Ref<const Prefix> rPrefix,
+                                  std::string_view target) const {
+    _pImpl->readAttribute(rPrefix, target);
+}
+
+std::vector<std::size_t>
+VTKHDF::Input::datasetShape(Ref<const Prefix> rPrefix) const {
+    return _pImpl->datasetShape(rPrefix);
+}
+
+std::size_t VTKHDF::Input::datasetSize(Ref<const Prefix> rPrefix) const {
+    return _pImpl->datasetSize(rPrefix);
+}
+
+template <class T>
+void VTKHDF::Input::readDataset(Ref<const Prefix> rPrefix,
+                                std::span<T> target) const {
+    _pImpl->readDataset(rPrefix, target);
+}
 
 struct VTKHDF::Output::Impl {
     using Prefix = VTKHDF::Output::Prefix;
@@ -926,6 +1094,20 @@ CIE_INSTANTIATE_VTKHDF(std::uint8_t)
 CIE_INSTANTIATE_VTKHDF(float)
 CIE_INSTANTIATE_VTKHDF(double)
     #undef CIE_INSTANTIATE_VTKHDF
+
+    #define CIE_INSTANTIATE_VTKHDF_INPUT(T)                                    \
+        template void VTKHDF::Input::readAttribute<T>(                         \
+            Ref<const VTKHDF::Input::Prefix>, std::span<T>) const;             \
+        template void VTKHDF::Input::readDataset<T>(                           \
+            Ref<const VTKHDF::Input::Prefix>, std::span<T>) const;
+
+CIE_INSTANTIATE_VTKHDF_INPUT(int)
+CIE_INSTANTIATE_VTKHDF_INPUT(unsigned)
+CIE_INSTANTIATE_VTKHDF_INPUT(std::size_t)
+CIE_INSTANTIATE_VTKHDF_INPUT(std::uint8_t)
+CIE_INSTANTIATE_VTKHDF_INPUT(float)
+CIE_INSTANTIATE_VTKHDF_INPUT(double)
+    #undef CIE_INSTANTIATE_VTKHDF_INPUT
 
     #define CIE_INSTANTIATE_VTKHDF_POINT_CLOUD(T, D)                           \
         template void VTKHDF::Output::writePointCloud<T, D>(                   \
