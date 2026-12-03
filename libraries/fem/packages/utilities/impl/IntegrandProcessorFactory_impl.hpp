@@ -21,72 +21,75 @@ IntegrandProcessorFactory<D, TI, TQD>::make(
     std::vector<WorkPackage> packages;
 
     CIE_BEGIN_EXCEPTION_TRACING
-    cie::io::JSONSchema schema(this->makeSchema());
-    schema.validateAndFillDefaults(rConfiguration);
+        cie::io::JSONSchema schema(this->makeSchema());
+        schema.validateAndFillDefaults(rConfiguration);
     CIE_END_EXCEPTION_TRACING
 
     CIE_BEGIN_EXCEPTION_TRACING
-    const std::string processorDevice =
-        rConfiguration["device"].as<std::string>();
+        const std::string processorDevice =
+            rConfiguration["device"].as<std::string>();
 
-    const int verbosity = rConfiguration["verbosity"].as<int>();
+        const int verbosity = rConfiguration["verbosity"].as<int>();
 
 #ifdef CIE_ENABLE_SYCL
-    if (processorDevice == "sycl") {
-        std::optional<utils::LogBlock> maybeLogBlock;
-        if (2 <= verbosity)
-            maybeLogBlock.emplace(utils::LoggerSingleton::get().newBlock(
-                "discover SYCL devices"));
+        if (processorDevice == "sycl") {
+            std::optional<utils::LogBlock> maybeLogBlock;
+            if (2 <= verbosity)
+                maybeLogBlock.emplace(utils::LoggerSingleton::get().newBlock(
+                    "discover SYCL devices"));
 
-        // Prefer accelerators, but fall back to host devices so that
-        // enabling SYCL does not silently skip the integration on
-        // machines without a GPU backend.
-        std::vector<sycl::device> devices =
-            sycl::device::get_devices(sycl::info::device_type::gpu);
-        if (devices.empty()) {
-            devices = sycl::device::get_devices(sycl::info::device_type::cpu);
-            if (!devices.empty())
-                std::cout
-                    << "no SYCL GPU found; falling back to host device(s)\n";
-        }
+            // Prefer accelerators, but fall back to host devices so that
+            // enabling SYCL does not silently skip the integration on
+            // machines without a GPU backend.
+            std::vector<sycl::device> devices =
+                sycl::device::get_devices(sycl::info::device_type::gpu);
+            if (devices.empty()) {
+                devices =
+                    sycl::device::get_devices(sycl::info::device_type::cpu);
+                if (!devices.empty())
+                    std::cout << "no SYCL GPU found; falling back to host "
+                                 "device(s)\n";
+            }
 
-        CIE_CHECK(!devices.empty(), "no SYCL devices available for integration")
+            CIE_CHECK(!devices.empty(),
+                      "no SYCL devices available for integration")
 
-        for (const auto& device : devices) {
-            if (3 <= verbosity)
-                std::cout << std::format(
-                    "{}\n", device.get_info<sycl::info::device::name>());
+            for (const auto& device : devices) {
+                if (3 <= verbosity)
+                    std::cout << std::format(
+                        "{}\n", device.get_info<sycl::info::device::name>());
 
-            const std::size_t iLastCell =
-                packages.empty() ? 0ul : packages.back().range.back();
+                const std::size_t iLastCell =
+                    packages.empty() ? 0ul : packages.back().range.back();
 
-            packages.emplace_back(WorkPackage{
-                .pProcessor =
-                    std::make_unique<SYCLIntegrandProcessor<D, TI, TQD>>(
-                        std::make_shared<sycl::queue>(device)),
-                .range{iLastCell,
-                       std::min(iLastCell + cellCount / devices.size(),
-                                cellCount)}});
-        } // for device in devices
+                packages.emplace_back(WorkPackage{
+                    .pProcessor =
+                        std::make_unique<SYCLIntegrandProcessor<D, TI, TQD>>(
+                            std::make_shared<sycl::queue>(device)),
+                    .range{iLastCell,
+                           std::min(iLastCell + cellCount / devices.size(),
+                                    cellCount)}});
+            } // for device in devices
 
-        packages.back().range.back() = cellCount;
+            packages.back().range.back() = cellCount;
 
-    } else if (processorDevice == "host") {
-        if (!rMaybeThreads.has_value() || rMaybeThreads.value().size() == 1) {
-            packages.emplace_back(WorkPackage{
-                .pProcessor =
-                    std::make_unique<IntegrandProcessor<D, TI, TQD>>(),
-                .range = {0ul, cellCount}});
-        } else {
-            packages.emplace_back(WorkPackage{
-                .pProcessor =
-                    std::make_unique<ParallelIntegrandProcessor<D, TI, TQD>>(),
-                .range = {0ul, cellCount}});
-        }
-    } else
-        CIE_THROW(Exception,
-                  std::format("unsupported device \"{}\" for integration",
-                              processorDevice))
+        } else if (processorDevice == "host") {
+            if (!rMaybeThreads.has_value() ||
+                rMaybeThreads.value().size() == 1) {
+                packages.emplace_back(WorkPackage{
+                    .pProcessor =
+                        std::make_unique<IntegrandProcessor<D, TI, TQD>>(),
+                    .range = {0ul, cellCount}});
+            } else {
+                packages.emplace_back(
+                    WorkPackage{.pProcessor = std::make_unique<
+                                    ParallelIntegrandProcessor<D, TI, TQD>>(),
+                                .range = {0ul, cellCount}});
+            }
+        } else
+            CIE_THROW(Exception,
+                      std::format("unsupported device \"{}\" for integration",
+                                  processorDevice))
 #else
 
 #endif

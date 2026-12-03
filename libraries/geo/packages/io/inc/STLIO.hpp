@@ -26,7 +26,7 @@ template <class TValue,
           unsigned Dimension,
           class TAllocator = std::allocator<TValue>>
 class STL {
-    public:
+public:
     STL() noexcept
         : _triangleCount(0ul)
         , _coordinates()
@@ -50,7 +50,7 @@ class STL {
                                                         rMaybeThreads);
     }
 
-    private:
+private:
     friend class STLIO::Input<TValue, Dimension>;
 
     std::size_t _triangleCount;
@@ -61,7 +61,7 @@ class STL {
 }; // class STL
 
 template <class TValue, unsigned Dimension> class STLIO::Input {
-    public:
+public:
     Input() noexcept = default;
 
     Input(Ref<std::istream> rStream);
@@ -77,13 +77,13 @@ template <class TValue, unsigned Dimension> class STLIO::Input {
     template <class TAllocator = std::allocator<TValue>>
     void execute(Ref<STL<TValue, Dimension, TAllocator>> rSTL);
 
-    private:
+private:
     struct Impl;
     std::unique_ptr<Impl> _pImpl;
 }; // class STLIO::Input
 
 template <class TValue, unsigned Dimension> class STLIO::Output {
-    public:
+public:
     Output() noexcept = default;
 
     Output(Ref<std::ostream> rStream);
@@ -93,7 +93,7 @@ template <class TValue, unsigned Dimension> class STLIO::Output {
     template <class TAllocator = std::allocator<TValue>>
     void execute(Ref<const STL<TValue, Dimension, TAllocator>> rSTL);
 
-    private:
+private:
     struct Impl;
     std::unique_ptr<Impl> _pImpl;
 }; // class STLIO::Output
