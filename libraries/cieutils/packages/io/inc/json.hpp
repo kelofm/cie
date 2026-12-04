@@ -59,18 +59,18 @@ namespace cie::io {
  *  @ingroup cieutils
  */
 class JSONObject {
-    public:
+public:
     using content_type = nlohmann::json;
 
-    private:
+private:
     template <class Value> class IteratorBase {
-        public:
+    public:
         using value_type = typename CopyConstQualifier<Value, JSONObject>::Type;
         using pointer = value_type*;
         using reference = value_type&;
         using difference_type = int;
 
-        public:
+    public:
         IteratorBase(value_type& rJSON);
 
         IteratorBase(value_type& rJSON, difference_type index);
@@ -117,7 +117,7 @@ class JSONObject {
 
         value_type value() const;
 
-        private:
+    private:
         value_type* get();
 
         const value_type* get() const;
@@ -127,11 +127,11 @@ class JSONObject {
         difference_type _index;
     }; // class IteratorBase
 
-    public:
+public:
     using iterator = IteratorBase<JSONObject>;
     using const_iterator = IteratorBase<const JSONObject>;
 
-    public:
+public:
     JSONObject();
 
     JSONObject(const JSONObject& rRhs);
@@ -146,9 +146,9 @@ class JSONObject {
 
     explicit JSONObject(std::string&& rJSONString);
 
-    explicit JSONObject(const std::filesystem::path& r_filePath);
+    explicit JSONObject(const std::filesystem::path& rFilePath);
 
-    JSONObject(std::istream& r_stream);
+    JSONObject(std::istream& rStream);
 
     /// Constructor for operator[]
     JSONObject(content_type* pContents);
@@ -229,7 +229,7 @@ class JSONObject {
 
     void prettyPrint(Ref<std::ostream> rStream, int indentation = 4) const;
 
-    private:
+private:
     /// Set / get helper class
     template <class TValue> struct SetGet {
         static void set(JSONObject& rJSON, const TValue& rValue);
@@ -249,16 +249,16 @@ class JSONObject {
     template <concepts::io::SupportedType TValue>
     JSONObject addDefault(const std::string& rKey);
 
-    protected:
+protected:
     utils::RuntimeConst<content_type> _pContents;
 
-    private:
+private:
     bool _isRoot;
 }; // class JSONObject
 
 /// @ingroup cieutils
 class JSONSchemaLoader {
-    public:
+public:
     JSONSchemaLoader();
 
     explicit JSONSchemaLoader(Ref<const std::filesystem::path> rLibraryRoot);
@@ -272,13 +272,13 @@ class JSONSchemaLoader {
 
     JSONObject load(Ref<const std::string> rURI) const;
 
-    private:
+private:
     std::vector<std::filesystem::path> _roots;
 }; // class JSONSchemaLoader
 
 /// @ingroup cieutils
 class JSONSchema {
-    public:
+public:
     JSONSchema();
 
     JSONSchema(Ref<const JSONObject> rSchema,
@@ -303,7 +303,7 @@ class JSONSchema {
     friend std::ostream& operator<<(Ref<std::ostream> rStream,
                                     Ref<const JSONSchema> rSchema);
 
-    private:
+private:
     JSONSchema(const JSONSchema&) = delete;
 
     JSONSchema& operator=(const JSONSchema&) = delete;
