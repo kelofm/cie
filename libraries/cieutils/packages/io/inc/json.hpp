@@ -297,6 +297,9 @@ public:
 
     void validate(Ref<const JSONObject> rJSON) const;
 
+    /// @brief Check whether @p rJSON satisfies this schema without throwing.
+    [[nodiscard]] bool isValid(Ref<const JSONObject> rJSON) const noexcept;
+
     void validateAndFillDefaults(Ref<JSONObject> rJSON) const;
 
     /// @ingroup cieutils

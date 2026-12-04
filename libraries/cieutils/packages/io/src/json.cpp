@@ -163,13 +163,13 @@ template class JSONObject::IteratorBase<const JSONObject>;
 template <class ValueType> struct SetGetTemplate {
     static void set(nlohmann::json& rJSON, const ValueType& rValue) {
         CIE_BEGIN_EXCEPTION_TRACING
-        rJSON = rValue;
+            rJSON = rValue;
         CIE_END_EXCEPTION_TRACING
     }
 
     static ValueType as(const nlohmann::json& rJSON) {
         CIE_BEGIN_EXCEPTION_TRACING
-        return rJSON.get<ValueType>();
+            return rJSON.get<ValueType>();
         CIE_END_EXCEPTION_TRACING
     }
 };
@@ -177,13 +177,13 @@ template <class ValueType> struct SetGetTemplate {
 template <> struct SetGetTemplate<JSONObject> {
     static void set(nlohmann::json& rJSON, const JSONObject& rValue) {
         CIE_BEGIN_EXCEPTION_TRACING
-        rJSON = rValue.contents();
+            rJSON = rValue.contents();
         CIE_END_EXCEPTION_TRACING
     }
 
     static JSONObject as(const nlohmann::json& rJSON) {
         CIE_BEGIN_EXCEPTION_TRACING
-        return JSONObject(rJSON.dump());
+            return JSONObject(rJSON.dump());
         CIE_END_EXCEPTION_TRACING
     }
 };
@@ -199,8 +199,8 @@ template <> struct TypeQueryTemplate<bool> {
                                  JSONObject::content_type& rContents,
                                  Ref<const std::string> rKey) {
         CIE_BEGIN_EXCEPTION_TRACING
-        rContents[rKey] = false;
-        return JSONObject(&rContents[rKey]);
+            rContents[rKey] = false;
+            return JSONObject(&rContents[rKey]);
         CIE_END_EXCEPTION_TRACING
     }
 };
@@ -214,8 +214,8 @@ template <> struct TypeQueryTemplate<int> {
                                  JSONObject::content_type& rContents,
                                  Ref<const std::string> rKey) {
         CIE_BEGIN_EXCEPTION_TRACING
-        rContents[rKey] = 0;
-        return JSONObject(&rContents[rKey]);
+            rContents[rKey] = 0;
+            return JSONObject(&rContents[rKey]);
         CIE_END_EXCEPTION_TRACING
     }
 };
@@ -229,8 +229,8 @@ template <> struct TypeQueryTemplate<long int> {
                                  JSONObject::content_type& rContents,
                                  Ref<const std::string> rKey) {
         CIE_BEGIN_EXCEPTION_TRACING
-        rContents[rKey] = 0;
-        return JSONObject(&rContents[rKey]);
+            rContents[rKey] = 0;
+            return JSONObject(&rContents[rKey]);
         CIE_END_EXCEPTION_TRACING
     }
 };
@@ -244,8 +244,8 @@ template <> struct TypeQueryTemplate<long long> {
                                  JSONObject::content_type& rContents,
                                  Ref<const std::string> rKey) {
         CIE_BEGIN_EXCEPTION_TRACING
-        rContents[rKey] = 0;
-        return JSONObject(&rContents[rKey]);
+            rContents[rKey] = 0;
+            return JSONObject(&rContents[rKey]);
         CIE_END_EXCEPTION_TRACING
     }
 };
@@ -260,8 +260,8 @@ template <> struct TypeQueryTemplate<Size> {
                                  JSONObject::content_type& rContents,
                                  Ref<const std::string> rKey) {
         CIE_BEGIN_EXCEPTION_TRACING
-        rContents[rKey] = 0;
-        return JSONObject(&rContents[rKey]);
+            rContents[rKey] = 0;
+            return JSONObject(&rContents[rKey]);
         CIE_END_EXCEPTION_TRACING
     }
 };
@@ -275,8 +275,8 @@ template <> struct TypeQueryTemplate<float> {
                                  JSONObject::content_type& rContents,
                                  Ref<const std::string> rKey) {
         CIE_BEGIN_EXCEPTION_TRACING
-        rContents[rKey] = 0;
-        return JSONObject(&rContents[rKey]);
+            rContents[rKey] = 0;
+            return JSONObject(&rContents[rKey]);
         CIE_END_EXCEPTION_TRACING
     }
 };
@@ -290,8 +290,8 @@ template <> struct TypeQueryTemplate<double> {
                                  JSONObject::content_type& rContents,
                                  Ref<const std::string> rKey) {
         CIE_BEGIN_EXCEPTION_TRACING
-        rContents[rKey] = 0;
-        return JSONObject(&rContents[rKey]);
+            rContents[rKey] = 0;
+            return JSONObject(&rContents[rKey]);
         CIE_END_EXCEPTION_TRACING
     }
 };
@@ -305,8 +305,8 @@ template <> struct TypeQueryTemplate<std::string> {
                                  JSONObject::content_type& rContents,
                                  Ref<const std::string> rKey) {
         CIE_BEGIN_EXCEPTION_TRACING
-        rContents[rKey] = "";
-        return JSONObject(&rContents[rKey]);
+            rContents[rKey] = "";
+            return JSONObject(&rContents[rKey]);
         CIE_END_EXCEPTION_TRACING
     }
 };
@@ -318,8 +318,8 @@ template <> struct TypeQueryTemplate<JSONObject> {
                                  JSONObject::content_type& rContents,
                                  Ref<const std::string> rKey) {
         CIE_BEGIN_EXCEPTION_TRACING
-        rContents[rKey] = {};
-        return JSONObject(&rContents[rKey]);
+            rContents[rKey] = {};
+            return JSONObject(&rContents[rKey]);
         CIE_END_EXCEPTION_TRACING
     }
 };
@@ -333,8 +333,8 @@ template <> struct TypeQueryTemplate<std::nullptr_t> {
                                  JSONObject::content_type& rContents,
                                  Ref<const std::string> rKey) {
         CIE_BEGIN_EXCEPTION_TRACING
-        rContents[rKey] = JSONObject::content_type();
-        return JSONObject(&rContents[rKey]);
+            rContents[rKey] = JSONObject::content_type();
+            return JSONObject(&rContents[rKey]);
         CIE_END_EXCEPTION_TRACING
     }
 };
@@ -348,8 +348,8 @@ template <> struct TypeQueryTemplate<std::nullptr_t> {
 template <class ValueType> struct AssignToContiguousArray {
     static void as(const nlohmann::json& rJSON, ValueType* pBegin) {
         CIE_BEGIN_EXCEPTION_TRACING
-        for (const auto& rComponent : rJSON)
-            *pBegin++ = SetGetTemplate<ValueType>::as(rComponent);
+            for (const auto& rComponent : rJSON)
+                *pBegin++ = SetGetTemplate<ValueType>::as(rComponent);
         CIE_END_EXCEPTION_TRACING
     }
 };
@@ -360,10 +360,10 @@ template <class ValueType> struct SetGetTemplate<std::vector<ValueType>> {
                     const std::vector<ValueType>& rValue) {
         CIE_BEGIN_EXCEPTION_TRACING
 
-        rJSON.clear();
+            rJSON.clear();
 
-        for (const auto& rComponent : rValue)
-            rJSON.push_back(rComponent);
+            for (const auto& rComponent : rValue)
+                rJSON.push_back(rComponent);
 
         CIE_END_EXCEPTION_TRACING
     }
@@ -371,13 +371,13 @@ template <class ValueType> struct SetGetTemplate<std::vector<ValueType>> {
     static std::vector<ValueType> as(const nlohmann::json& rJSON) {
         CIE_BEGIN_EXCEPTION_TRACING
 
-        std::vector<ValueType> output;
-        output.resize(rJSON.size());
+            std::vector<ValueType> output;
+            output.resize(rJSON.size());
 
-        if (!output.empty())
-            AssignToContiguousArray<ValueType>::as(rJSON, &output[0]);
+            if (!output.empty())
+                AssignToContiguousArray<ValueType>::as(rJSON, &output[0]);
 
-        return output;
+            return output;
 
         CIE_END_EXCEPTION_TRACING
     }
@@ -389,10 +389,10 @@ template <> struct SetGetTemplate<std::vector<JSONObject>> {
                     const std::vector<JSONObject>& rValue) {
         CIE_BEGIN_EXCEPTION_TRACING
 
-        rJSON.clear();
+            rJSON.clear();
 
-        for (const auto& rComponent : rValue)
-            rJSON.push_back(rComponent.contents());
+            for (const auto& rComponent : rValue)
+                rJSON.push_back(rComponent.contents());
 
         CIE_END_EXCEPTION_TRACING
     }
@@ -400,13 +400,13 @@ template <> struct SetGetTemplate<std::vector<JSONObject>> {
     static std::vector<JSONObject> as(const nlohmann::json& rJSON) {
         CIE_BEGIN_EXCEPTION_TRACING
 
-        std::vector<JSONObject> output;
-        output.resize(rJSON.size());
+            std::vector<JSONObject> output;
+            output.resize(rJSON.size());
 
-        if (!output.empty())
-            AssignToContiguousArray<JSONObject>::as(rJSON, &output[0]);
+            if (!output.empty())
+                AssignToContiguousArray<JSONObject>::as(rJSON, &output[0]);
 
-        return output;
+            return output;
 
         CIE_END_EXCEPTION_TRACING
     }
@@ -419,10 +419,10 @@ struct SetGetTemplate<StaticArray<ValueType, ArraySize>> {
                     const StaticArray<ValueType, ArraySize>& rValue) {
         CIE_BEGIN_EXCEPTION_TRACING
 
-        rJSON.clear();
+            rJSON.clear();
 
-        for (const auto& rComponent : rValue)
-            rJSON.push_back(rComponent);
+            for (const auto& rComponent : rValue)
+                rJSON.push_back(rComponent);
 
         CIE_END_EXCEPTION_TRACING
     }
@@ -430,15 +430,15 @@ struct SetGetTemplate<StaticArray<ValueType, ArraySize>> {
     static StaticArray<ValueType, ArraySize> as(const nlohmann::json& rJSON) {
         CIE_BEGIN_EXCEPTION_TRACING
 
-        CIE_CHECK(rJSON.size() == ArraySize,
-                  "destination size (" + std::to_string(ArraySize) +
-                      ") does not match source size (" +
-                      std::to_string(rJSON.size()) + ")")
+            CIE_CHECK(rJSON.size() == ArraySize,
+                      "destination size (" + std::to_string(ArraySize) +
+                          ") does not match source size (" +
+                          std::to_string(rJSON.size()) + ")")
 
-        StaticArray<ValueType, ArraySize> output;
-        AssignToContiguousArray<ValueType>::as(rJSON, &output[0]);
+            StaticArray<ValueType, ArraySize> output;
+            AssignToContiguousArray<ValueType>::as(rJSON, &output[0]);
 
-        return output;
+            return output;
 
         CIE_END_EXCEPTION_TRACING
     }
@@ -450,21 +450,21 @@ struct SetGetTemplate<StaticArray<JSONObject, ArraySize>> {
     static void set(nlohmann::json& rJSON,
                     const StaticArray<JSONObject, ArraySize>& rValue) {
         CIE_BEGIN_EXCEPTION_TRACING
-        rJSON.clear();
-        for (const auto& rComponent : rValue)
-            rJSON.push_back(rComponent.contents());
+            rJSON.clear();
+            for (const auto& rComponent : rValue)
+                rJSON.push_back(rComponent.contents());
         CIE_END_EXCEPTION_TRACING
     }
 
     static StaticArray<JSONObject, ArraySize> as(const nlohmann::json& rJSON) {
         CIE_BEGIN_EXCEPTION_TRACING
-        CIE_CHECK(rJSON.size() == ArraySize,
-                  "destination size (" + std::to_string(ArraySize) +
-                      ") does not match source size (" +
-                      std::to_string(rJSON.size()) + ")")
-        StaticArray<JSONObject, ArraySize> output;
-        AssignToContiguousArray<JSONObject>::as(rJSON, &output[0]);
-        return output;
+            CIE_CHECK(rJSON.size() == ArraySize,
+                      "destination size (" + std::to_string(ArraySize) +
+                          ") does not match source size (" +
+                          std::to_string(rJSON.size()) + ")")
+            StaticArray<JSONObject, ArraySize> output;
+            AssignToContiguousArray<JSONObject>::as(rJSON, &output[0]);
+            return output;
         CIE_END_EXCEPTION_TRACING
     }
 };
@@ -472,13 +472,13 @@ struct SetGetTemplate<StaticArray<JSONObject, ArraySize>> {
 template <class ValueType> struct TypeQueryTemplate<std::vector<ValueType>> {
     static bool is(const JSONObject& rJSON) {
         CIE_BEGIN_EXCEPTION_TRACING
-        if (!rJSON.isArray())
-            return false;
-        const Size size = rJSON.size();
-        for (Size i_component = 0; i_component < size; ++i_component)
-            if (!rJSON[i_component].is<ValueType>())
+            if (!rJSON.isArray())
                 return false;
-        return true;
+            const Size size = rJSON.size();
+            for (Size i_component = 0; i_component < size; ++i_component)
+                if (!rJSON[i_component].is<ValueType>())
+                    return false;
+            return true;
         CIE_END_EXCEPTION_TRACING
     }
 
@@ -486,8 +486,8 @@ template <class ValueType> struct TypeQueryTemplate<std::vector<ValueType>> {
                                  JSONObject::content_type& rContents,
                                  Ref<const std::string> rKey) {
         CIE_BEGIN_EXCEPTION_TRACING
-        rContents[rKey] = JSONObject::content_type::array();
-        return JSONObject(&rContents[rKey]);
+            rContents[rKey] = JSONObject::content_type::array();
+            return JSONObject(&rContents[rKey]);
         CIE_END_EXCEPTION_TRACING
     }
 };
@@ -504,8 +504,8 @@ struct TypeQueryTemplate<StaticArray<ValueType, ArraySize>> {
                                  JSONObject::content_type& rContents,
                                  Ref<const std::string> rKey) {
         CIE_BEGIN_EXCEPTION_TRACING
-        rContents[rKey] = JSONObject::content_type::array();
-        return JSONObject(&rContents[rKey]);
+            rContents[rKey] = JSONObject::content_type::array();
+            return JSONObject(&rContents[rKey]);
         CIE_END_EXCEPTION_TRACING
     }
 };
@@ -606,10 +606,10 @@ JSONObject& JSONObject::operator=(const JSONObject& rRHS) {
         return *this;
 
     CIE_BEGIN_EXCEPTION_TRACING
-    this->~JSONObject();
-    _pContents = new JSONObject::content_type(*rRHS._pContents);
-    _isRoot = true;
-    return *this;
+        this->~JSONObject();
+        _pContents = new JSONObject::content_type(*rRHS._pContents);
+        _isRoot = true;
+        return *this;
     CIE_END_EXCEPTION_TRACING
 }
 
@@ -626,22 +626,22 @@ JSONObject::JSONObject(std::string&& rJSONString)
 JSONObject::JSONObject(const std::filesystem::path& rFilePath)
     : JSONObject() {
     CIE_BEGIN_EXCEPTION_TRACING
-    std::ifstream file(rFilePath);
-    try {
-        file >> *_pContents;
-    } catch (std::exception& rException) {
-        CIE_THROW(Exception,
-                  std::format("Failed to parse '{}'\n{}",
-                              rFilePath.string(),
-                              rException.what()))
-    }
+        std::ifstream file(rFilePath);
+        try {
+            file >> *_pContents;
+        } catch (std::exception& rException) {
+            CIE_THROW(Exception,
+                      std::format("Failed to parse '{}'\n{}",
+                                  rFilePath.string(),
+                                  rException.what()))
+        }
     CIE_END_EXCEPTION_TRACING
 }
 
 JSONObject::JSONObject(std::istream& rStream)
     : JSONObject() {
     CIE_BEGIN_EXCEPTION_TRACING
-    rStream >> *_pContents;
+        rStream >> *_pContents;
     CIE_END_EXCEPTION_TRACING
 }
 
@@ -668,32 +668,38 @@ JSONObject::~JSONObject() {
 JSONObject JSONObject::operator[](Ref<const std::string> rKey) {
     CIE_CHECK(this->hasKey(rKey), "'" + rKey + "' is not a key")
     CIE_BEGIN_EXCEPTION_TRACING
-    return JSONObject(&_pContents->operator[](rKey));
+        return JSONObject(&_pContents->operator[](rKey));
     CIE_END_EXCEPTION_TRACING
 }
 
 const JSONObject JSONObject::operator[](Ref<const std::string> rKey) const {
     CIE_CHECK(this->hasKey(rKey), "'" + rKey + "' is not a key")
     CIE_BEGIN_EXCEPTION_TRACING
-    return JSONObject(&_pContents->operator[](rKey));
+        return JSONObject(&_pContents->operator[](rKey));
     CIE_END_EXCEPTION_TRACING
 }
 
 JSONObject JSONObject::operator[](Size index) {
     CIE_BEGIN_EXCEPTION_TRACING
-    return JSONObject(&_pContents->operator[](index));
+        return JSONObject(&_pContents->operator[](index));
     CIE_END_EXCEPTION_TRACING
 }
 
 const JSONObject JSONObject::operator[](Size index) const {
     CIE_BEGIN_EXCEPTION_TRACING
-    return JSONObject(&_pContents->operator[](index));
+        return JSONObject(&_pContents->operator[](index));
     CIE_END_EXCEPTION_TRACING
 }
 
 template <> void JSONObject::push_back<std::string>(std::string&& rValue) {
     CIE_BEGIN_EXCEPTION_TRACING
-    _pContents->push_back(std::move(rValue));
+        _pContents->push_back(std::move(rValue));
+    CIE_END_EXCEPTION_TRACING
+}
+
+template <> void JSONObject::push_back<JSONObject>(JSONObject&& rValue) {
+    CIE_BEGIN_EXCEPTION_TRACING
+        _pContents->push_back(std::move(*rValue._pContents));
     CIE_END_EXCEPTION_TRACING
 }
 
@@ -731,22 +737,22 @@ JSONObject& JSONObject::add(Ref<const std::string> rKey,
                             Ref<const std::string> rValue,
                             bool allowOverwrite) {
     CIE_BEGIN_EXCEPTION_TRACING
-    if (this->hasKey(rKey)) {
-        if (!allowOverwrite)
-            CIE_THROW(Exception, "'" + rKey + "' is an existing key")
-        this->operator[](rKey).set(rValue);
-    } else {
-        this->addDefault<std::string>(rKey).set(rValue);
-    }
-    return *this;
+        if (this->hasKey(rKey)) {
+            if (!allowOverwrite)
+                CIE_THROW(Exception, "'" + rKey + "' is an existing key")
+            this->operator[](rKey).set(rValue);
+        } else {
+            this->addDefault<std::string>(rKey).set(rValue);
+        }
+        return *this;
     CIE_END_EXCEPTION_TRACING
 }
 
 JSONObject& JSONObject::set(Ref<const std::string> rValue) {
     CIE_BEGIN_EXCEPTION_TRACING
 
-    JSONObject::SetGet<std::string>::set(*this, rValue);
-    return *this;
+        JSONObject::SetGet<std::string>::set(*this, rValue);
+        return *this;
 
     CIE_END_EXCEPTION_TRACING
 }
@@ -764,8 +770,8 @@ makeJSONSchemaLoader(Ref<const JSONSchemaLoader> rLoader) {
     return
         [&rLoader](const nlohmann::json_uri& rURI, nlohmann::json& rResource) {
             CIE_BEGIN_EXCEPTION_TRACING
-            JSONObject loadedResource = rLoader.load(rURI.path());
-            rResource = std::move(loadedResource.contents());
+                JSONObject loadedResource = rLoader.load(rURI.path());
+                rResource = std::move(loadedResource.contents());
             CIE_END_EXCEPTION_TRACING
         };
 }
@@ -791,11 +797,11 @@ JSONSchema::JSONSchema(RightRef<JSONObject> rSchema,
                        RightRef<JSONSchemaLoader> rLoader)
     : _pImpl(new Impl) {
     CIE_BEGIN_EXCEPTION_TRACING
-    _pImpl->loader = std::move(rLoader);
-    _pImpl->validator = nlohmann::json_schema::json_validator(
-        makeJSONSchemaLoader(_pImpl->loader));
-    _pImpl->schema = std::move(rSchema.contents());
-    _pImpl->validator.set_root_schema(_pImpl->schema);
+        _pImpl->loader = std::move(rLoader);
+        _pImpl->validator = nlohmann::json_schema::json_validator(
+            makeJSONSchemaLoader(_pImpl->loader));
+        _pImpl->schema = std::move(rSchema.contents());
+        _pImpl->validator.set_root_schema(_pImpl->schema);
     CIE_END_EXCEPTION_TRACING
 }
 
@@ -811,7 +817,7 @@ enum class JSONSchemaConstraint {
 }; // enum class JSONSchemaConstraint
 
 class RecursiveFillErrorHandler : public nlohmann::json_schema::error_handler {
-    public:
+public:
     RecursiveFillErrorHandler()
         : _triggered(false) {}
 
@@ -823,7 +829,7 @@ class RecursiveFillErrorHandler : public nlohmann::json_schema::error_handler {
 
     [[nodiscard]] bool isTriggered() const noexcept { return _triggered; }
 
-    private:
+private:
     bool _triggered;
 }; // RecursiveFillErrorHandler
 
@@ -841,6 +847,9 @@ bool recursiveFillConstraint(
     bool modified = false;
 
     if constexpr (TConstraint == JSONSchemaConstraint::Property) {
+        if (!rJSON.is_object())
+            return false;
+
         for (auto it = rSchema.begin(); it != rSchema.end(); ++it) {
             // Handle references.
             std::optional<JSONObject> maybeLoadedSchema;
@@ -850,10 +859,11 @@ bool recursiveFillConstraint(
                 const auto itCache = rCache.find(rURI);
                 if (itCache == rCache.end())
                     CIE_BEGIN_EXCEPTION_TRACING
-                maybeLoadedSchema =
-                    rCache.emplace(rURI, rLoader.load(rURI)).first->second;
-                CIE_END_EXCEPTION_TRACING
-                else maybeLoadedSchema = itCache->second;
+                        maybeLoadedSchema =
+                            rCache.emplace(rURI, rLoader.load(rURI))
+                                .first->second;
+                CIE_END_EXCEPTION_TRACING else
+                    maybeLoadedSchema = itCache->second;
             }
             const auto& rResolvedSchema =
                 maybeLoadedSchema.has_value()
@@ -867,13 +877,9 @@ bool recursiveFillConstraint(
                     rJSON.operator[](it.key()) = rDefaultProperty;
                 } else {
                     auto& rProperty = rJSON[it.key()];
-                    if (rProperty.is_object()) {
+                    if (rProperty.is_structured()) {
                         modified |=
                             recursiveFill(*it, rProperty, rLoader, rCache);
-                    } else if (rProperty.is_array()) {
-                        for (auto& rItem : rProperty)
-                            modified |=
-                                recursiveFill(*it, rItem, rLoader, rCache);
                     }
                 }
             } /*property has default*/ else if (rJSON.contains(it.key())) {
@@ -899,10 +905,11 @@ bool recursiveFillConstraint(
                 const auto itCache = rCache.find(rURI);
                 if (itCache == rCache.end())
                     CIE_BEGIN_EXCEPTION_TRACING
-                maybeLoadedSchema =
-                    rCache.emplace(rURI, rLoader.load(rURI)).first->second;
-                CIE_END_EXCEPTION_TRACING
-                else maybeLoadedSchema = itCache->second;
+                        maybeLoadedSchema =
+                            rCache.emplace(rURI, rLoader.load(rURI))
+                                .first->second;
+                CIE_END_EXCEPTION_TRACING else
+                    maybeLoadedSchema = itCache->second;
             }
             const auto& rResolvedSchema =
                 maybeLoadedSchema.has_value()
@@ -931,10 +938,11 @@ bool recursiveFillConstraint(
                 const auto itCache = rCache.find(rURI);
                 if (itCache == rCache.end())
                     CIE_BEGIN_EXCEPTION_TRACING
-                maybeLoadedSchema =
-                    rCache.emplace(rURI, rLoader.load(rURI)).first->second;
-                CIE_END_EXCEPTION_TRACING
-                else maybeLoadedSchema = itCache->second;
+                        maybeLoadedSchema =
+                            rCache.emplace(rURI, rLoader.load(rURI))
+                                .first->second;
+                CIE_END_EXCEPTION_TRACING else
+                    maybeLoadedSchema = itCache->second;
             }
             const auto& rResolvedSchema =
                 maybeLoadedSchema.has_value()
@@ -963,10 +971,11 @@ bool recursiveFillConstraint(
                 const auto itCache = rCache.find(rURI);
                 if (itCache == rCache.end())
                     CIE_BEGIN_EXCEPTION_TRACING
-                maybeLoadedSchema =
-                    rCache.emplace(rURI, rLoader.load(rURI)).first->second;
-                CIE_END_EXCEPTION_TRACING
-                else maybeLoadedSchema = itCache->second;
+                        maybeLoadedSchema =
+                            rCache.emplace(rURI, rLoader.load(rURI))
+                                .first->second;
+                CIE_END_EXCEPTION_TRACING else
+                    maybeLoadedSchema = itCache->second;
             }
             const auto& rResolvedSchema =
                 maybeLoadedSchema.has_value()
@@ -994,7 +1003,7 @@ bool recursiveFill(Ref<const JSONObject::content_type> rSchema,
             rConstraintName == "additionalProperties" ||
             rConstraintName == "required" || rConstraintName == "maxItems" ||
             rConstraintName == "minItems" || rConstraintName == "minimum" ||
-            rConstraintName == "maximum") {
+            rConstraintName == "maximum" || rConstraintName == "pattern") {
             // Not an actual constraint. Do nothing.
         } else if (rConstraintName == "type") {
             // Not a constraint default assignment has anything to do with.
@@ -1013,16 +1022,17 @@ bool recursiveFill(Ref<const JSONObject::content_type> rSchema,
             modified |= recursiveFillConstraint<JSONSchemaConstraint::AllOf>(
                 *it, rJSON, rLoader, rCache);
         } else if (rConstraintName == "items") {
-            for (auto& rItem : rJSON)
-                modified |= recursiveFill(*it, rItem, rLoader, rCache);
+            if (rJSON.is_array())
+                for (auto& rItem : rJSON)
+                    modified |= recursiveFill(*it, rItem, rLoader, rCache);
         } else if (rConstraintName == "$ref") {
             Ref<const std::string> rURI = it->get<std::string>();
             auto itCache = rCache.find(rURI);
             if (itCache == rCache.end())
                 CIE_BEGIN_EXCEPTION_TRACING
-            itCache = rCache.emplace(rURI, rLoader.load(rURI)).first;
-            CIE_END_EXCEPTION_TRACING
-            recursiveFill(itCache->second.contents(), rJSON, rLoader, rCache);
+                    itCache = rCache.emplace(rURI, rLoader.load(rURI)).first;
+            CIE_END_EXCEPTION_TRACING recursiveFill(
+                itCache->second.contents(), rJSON, rLoader, rCache);
         } else
             CIE_THROW(Exception,
                       std::format("JSON constraint '{}' is not supported",
@@ -1033,17 +1043,25 @@ bool recursiveFill(Ref<const JSONObject::content_type> rSchema,
 
 void JSONSchema::validate(Ref<const JSONObject> rJSON) const {
     CIE_BEGIN_EXCEPTION_TRACING
-    _pImpl->validator.validate(rJSON.contents());
+        _pImpl->validator.validate(rJSON.contents());
     CIE_END_EXCEPTION_TRACING
+}
+
+bool JSONSchema::isValid(Ref<const JSONObject> rJSON) const noexcept {
+    try {
+        nlohmann::json_schema::basic_error_handler errorHandler;
+        _pImpl->validator.validate(rJSON.contents(), errorHandler);
+        return !errorHandler;
+    } catch (...) { return false; }
 }
 
 void JSONSchema::validateAndFillDefaults(Ref<JSONObject> rJSON) const {
     CIE_BEGIN_EXCEPTION_TRACING
-    std::unordered_map<std::string, JSONObject> cache;
-    do {
-        _pImpl->validator.validate(rJSON.contents());
-    } while (
-        recursiveFill(_pImpl->schema, rJSON.contents(), _pImpl->loader, cache));
+        std::unordered_map<std::string, JSONObject> cache;
+        do {
+            _pImpl->validator.validate(rJSON.contents());
+        } while (recursiveFill(
+            _pImpl->schema, rJSON.contents(), _pImpl->loader, cache));
     CIE_END_EXCEPTION_TRACING
 }
 
@@ -1098,12 +1116,12 @@ void resolveJSONSchema(Ref<nlohmann::json> rDefs,
 
 void JSONSchema::resolve() {
     CIE_BEGIN_EXCEPTION_TRACING
-    auto itDefs = _pImpl->schema.find("$defs");
-    if (itDefs == _pImpl->schema.end())
-        _pImpl->schema["$defs"] = "{}"_json;
+        auto itDefs = _pImpl->schema.find("$defs");
+        if (itDefs == _pImpl->schema.end())
+            _pImpl->schema["$defs"] = "{}"_json;
 
-    resolveJSONSchema(
-        *_pImpl->schema.find("$defs"), _pImpl->schema, _pImpl->loader);
+        resolveJSONSchema(
+            *_pImpl->schema.find("$defs"), _pImpl->schema, _pImpl->loader);
     CIE_END_EXCEPTION_TRACING
 }
 
@@ -1123,8 +1141,8 @@ JSONSchemaLoader::JSONSchemaLoader(
     std::span<const std::filesystem::path> libraryRoots)
     : _roots() {
     CIE_BEGIN_EXCEPTION_TRACING
-    for (Ref<const std::filesystem::path> rRoot : libraryRoots)
-        this->addLibraryRoot(rRoot);
+        for (Ref<const std::filesystem::path> rRoot : libraryRoots)
+            this->addLibraryRoot(rRoot);
     CIE_END_EXCEPTION_TRACING
 }
 
@@ -1133,9 +1151,10 @@ JSONSchemaLoader::~JSONSchemaLoader() = default;
 void JSONSchemaLoader::addLibraryRoot(
     Ref<const std::filesystem::path> rLibraryRoot) {
     CIE_BEGIN_EXCEPTION_TRACING
-    //this->validateLibraryRoot(rLibraryRoot);
-    if (std::find(_roots.begin(), _roots.end(), rLibraryRoot) == _roots.end())
-        _roots.push_back(rLibraryRoot);
+        //this->validateLibraryRoot(rLibraryRoot);
+        if (std::find(_roots.begin(), _roots.end(), rLibraryRoot) ==
+            _roots.end())
+            _roots.push_back(rLibraryRoot);
     CIE_END_EXCEPTION_TRACING
 }
 
@@ -1146,30 +1165,30 @@ JSONObject JSONSchemaLoader::load(Ref<const std::string> rURI) const {
                          : rURI + ".json";
 
     CIE_BEGIN_EXCEPTION_TRACING
-    std::optional<std::filesystem::path> maybePath;
-    for (Ref<const std::filesystem::path> rRoot : _roots) {
-        const std::filesystem::path candidate = rRoot / relativeURIPath;
-        const auto status = std::filesystem::status(candidate);
-        if (status.type() == std::filesystem::file_type::regular) {
-            maybePath = candidate;
-            break;
-        } // @todo: deal with symlinks
-    } // for rRoot in roots
+        std::optional<std::filesystem::path> maybePath;
+        for (Ref<const std::filesystem::path> rRoot : _roots) {
+            const std::filesystem::path candidate = rRoot / relativeURIPath;
+            const auto status = std::filesystem::status(candidate);
+            if (status.type() == std::filesystem::file_type::regular) {
+                maybePath = candidate;
+                break;
+            } // @todo: deal with symlinks
+        } // for rRoot in roots
 
-    // Make sure it was found and loaded.
-    CIE_CHECK(maybePath.has_value(),
-              std::format("'{}' does not refer to a schema in the following "
-                          "schema libraries:\n{}",
-                          rURI,
-                          [this]() {
-                              std::stringstream message;
-                              for (Ref<const std::filesystem::path> rRoot :
-                                   _roots)
-                                  message << "  " << rRoot << "\n";
-                              return message.str();
-                          }()))
+        // Make sure it was found and loaded.
+        CIE_CHECK(maybePath.has_value(),
+                  std::format(
+                      "'{}' does not refer to a schema in the following "
+                      "schema libraries:\n{}",
+                      rURI,
+                      [this]() {
+                          std::stringstream message;
+                          for (Ref<const std::filesystem::path> rRoot : _roots)
+                              message << "  " << rRoot << "\n";
+                          return message.str();
+                      }()))
 
-    return JSONObject(maybePath.value());
+        return JSONObject(maybePath.value());
     CIE_END_EXCEPTION_TRACING
 }
 
@@ -1210,7 +1229,7 @@ JSONObject JSONSchemaLoader::load(Ref<const std::string> rURI) const {
 
 std::ostream& operator<<(std::ostream& rStream, const JSONObject& rJSON) {
     CIE_BEGIN_EXCEPTION_TRACING
-    return rStream << rJSON.contents().dump(4);
+        return rStream << rJSON.contents().dump(4);
     CIE_END_EXCEPTION_TRACING
 }
 
