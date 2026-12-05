@@ -1,39 +1,33 @@
 {
-    "$schema" : "testschema.json",
     "domains": [
         {
-            "type" : "tesselated",
-            "file" : "input.vtkhdf",
-            "group" : "/VTKHDF/domain"
+            "type": "default",
+            "scale": 1e-6
         },
         {
-            "type" : "default",
-            "scale" : 1e-6
+            "type": "tesselated",
+            "file-path": "domain.stl"
         }
     ],
-    "dirichlet-1d" : [
-        {
-            "type" : "tesselated",
-            "file" : "input.vtkhdf",
-            "group" : "/VTKHDF/dirichlet",
-            "state" : "state",
-            "integration": {
-                "template": {
-                    "order": 7,
-                    "type": "gauss-legendre-quadrature"
-                },
-                "type": "kd-tree-quadrature",
-                "max-tree-depth" : 12,
-                "min-domain-norm" : 1e-10
+    "dirichlet-1d": {
+        "file-path": "dirichlet.csv",
+        "penalty-factor": 1,
+        "integration": {
+            "template": {
+                "order": 7,
+                "type": "gauss-legendre-quadrature"
             },
-            "lhs-integrand": {
-                "verbosity": 3
-            },
-            "rhs-integrand": {
-                "verbosity": 3
-            }
+            "type": "kd-tree-quadrature",
+            "max-tree-depth" : 12,
+            "min-domain-norm" : 1e-10
+        },
+        "lhs-integrand": {
+            "verbosity": 3
+        },
+        "rhs-integrand": {
+            "verbosity": 3
         }
-    ],
+    },
     "discretization": {
         "functional": {
             "type": "legendre",

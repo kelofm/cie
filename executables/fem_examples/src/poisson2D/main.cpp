@@ -10,7 +10,6 @@
 
 // --- FEM Includes ---
 #include "packages/graph/inc/Assembler.hpp"
-#include "packages/io/inc/InputDeck.hpp"
 
 // --- GEO Includes ---
 #include "packages/io/inc/STLIO.hpp"
@@ -43,7 +42,7 @@ readTesselatedDomain(Ref<std::istream> rStream,
     CIE_END_EXCEPTION_TRACING
 }
 
-int main(Ref<cie::io::JSONObject> rConfiguration) {
+int main(Ref<const cie::io::JSONObject> rConfiguration) {
     polynomialOrder = rConfiguration["discretization"]["functional"]["order"]
                           .as<std::size_t>();
     CIE_CHECK(polynomialOrder > 0,
@@ -99,13 +98,6 @@ int main(Ref<cie::io::JSONObject> rConfiguration) {
     std::optional<cie::geo::stack::Box<Dimension, Scalar>> maybeBoundingBox;
 
     // Read the dirichlet input and set mesh boundaries.
-    {
-        std::ofstream f("testschema.json");
-        f << InputDeck<Scalar, Dimension>().makeSchema();
-    }
-    InputDeck<Scalar, Dimension> inputDeck(rConfiguration);
-    return 0;
-
     const auto tesselatedBoundary =
         makeBoundary(rConfiguration["dirichlet-1d"]);
     /// @todo Construct the bounding box of the boundary, and
