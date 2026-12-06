@@ -1,6 +1,8 @@
 /*
 !.gitignore
 !build.sh
+!pgo.sh
+!benchmark_poisson2D.sh
 !mkdocs.sh
 !CMakeLists.txt
 !license

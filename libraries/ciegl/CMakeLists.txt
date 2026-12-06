@@ -6,10 +6,14 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 string(TOUPPER ${PROJECT_NAME} PROJECT_NAME_UPPER)
 
+# Shared compiler options (also available when this project is built standalone).
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake")
+include(CIECompilerOptions)
+
 # Declare all CMake settings
-set(${PROJECT_NAME_UPPER}_BUILD_SHARED_LIBRARY              ON CACHE BOOL "build shared libraries instead of static ones")
-set(${PROJECT_NAME_UPPER}_BUILD_PYTHON_MODULE               ON CACHE BOOL "build python bindings for ${PROJECT_NAME}")
-set(${PROJECT_NAME_UPPER}_BUILD_TESTS                       ON CACHE BOOL "build testrunner for ${PROJECT_NAME}")
+set(${PROJECT_NAME_UPPER}_BUILD_SHARED_LIBRARY              ${CIE_ENABLE_PYTHON} CACHE BOOL "build shared libraries instead of static ones")
+set(${PROJECT_NAME_UPPER}_BUILD_PYTHON_MODULE               ${CIE_ENABLE_PYTHON} CACHE BOOL "build python bindings for ${PROJECT_NAME}")
+set(${PROJECT_NAME_UPPER}_BUILD_TESTS                       ${CIE_BUILD_TESTS}   CACHE BOOL "build testrunner for ${PROJECT_NAME}")
 set(${PROJECT_NAME_UPPER}_ENABLE_MPI                        OFF CACHE BOOL "Build with MPI support")
 set(${PROJECT_NAME_UPPER}_ENABLE_PROFILING                  OFF CACHE BOOL "Enable profiling macros.")
 set(${PROJECT_NAME_UPPER}_ENABLE_OUT_OF_RANGE_CHECKS        OFF CACHE BOOL "Enable macros for checking out-of-range errors.")
@@ -33,6 +37,7 @@ if (${${PROJECT_NAME_UPPER}_BUILD_SHARED_LIBRARY})
 else()
     add_library(glad STATIC "${CMAKE_CURRENT_SOURCE_DIR}/external/glad/src/glad.c")
 endif()
+set_property(TARGET glad PROPERTY POSITION_INDEPENDENT_CODE 1)
 target_include_directories(glad
                            PRIVATE "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/external/glad/inc>"
                            INTERFACE "$<INSTALL_INTERFACE:cie/external/glad/inc>"
@@ -100,12 +105,14 @@ file(GLOB_RECURSE sources "${CMAKE_CURRENT_SOURCE_DIR}/packages/*/src/*.cpp")
 if (${${PROJECT_NAME_UPPER}_BUILD_SHARED_LIBRARY})
     add_library(${PROJECT_NAME}_shaders SHARED "${CMAKE_CURRENT_SOURCE_DIR}/src/${PROJECT_NAME}_shaders.cpp")
     add_library(${PROJECT_NAME} SHARED ${sources})
-    set_property(TARGET ${PROJECT_NAME}_shaders PROPERTY POSITION_INDEPENDENT_CODE 1)
-    set_property(TARGET ${PROJECT_NAME} PROPERTY POSITION_INDEPENDENT_CODE 1)
 else()
     add_library(${PROJECT_NAME} STATIC ${sources})
     add_library(${PROJECT_NAME}_shaders STATIC "${CMAKE_CURRENT_SOURCE_DIR}/src/${PROJECT_NAME}_shaders.cpp")
 endif()
+set_property(TARGET ${PROJECT_NAME}_shaders PROPERTY POSITION_INDEPENDENT_CODE 1)
+set_property(TARGET ${PROJECT_NAME} PROPERTY POSITION_INDEPENDENT_CODE 1)
+cie_apply_optimizations(${PROJECT_NAME})
+cie_apply_optimizations(${PROJECT_NAME}_shaders)
 
 # GLM removed its legacy cmake target, but then readded it? idk
 if(TARGET glm)
@@ -143,6 +150,7 @@ if (${PROJECT_NAME_UPPER}_BUILD_TESTS)
 
     add_executable(${PROJECT_NAME}_testrunner ${test_sources})
     target_link_libraries(${PROJECT_NAME}_testrunner PRIVATE ${PROJECT_NAME})
+    cie_apply_optimizations(${PROJECT_NAME}_testrunner)
     set_target_properties(${PROJECT_NAME}_testrunner PROPERTIES
                           RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 endif()

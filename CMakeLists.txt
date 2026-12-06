@@ -3,6 +3,9 @@ project(cie LANGUAGES CXX VERSION 0.0.0)
 
 set(CMAKE_INSTALL_MESSAGE "LAZY" CACHE STRING "")
 
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+include(CIECompilerOptions)
+
 if(CIE_ENABLE_GEO)
     set(CIE_ENABLE_LINALG ON CACHE BOOL "Configure linalg." FORCE)
 endif()

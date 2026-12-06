@@ -31,12 +31,20 @@ print_help() {
     echo "-a project-name   : Add a project to the list of compiled ones. Options are [$projectNames]."
     echo "-b build-dir      : Build directory."
     echo "-c compiler-name  : Compiler family [gcc, clang, intel, acpp] (Default: gcc)."
+    echo "-f                : Enable fast-math (non-IEEE arithmetic; benchmark only)."
     echo "-h                : Print this help and exit."
     echo "-i install-dir    : Install directory (python site package by default)."
     echo "-j job-count      : Number of jobs to launch the compilation with (default is the number of physical cores)."
-    echo "-o [opts]         : Options/arguments to pass on to CMake. Semicolon (;) delimited, or defined repeatedly."
+    echo "-L                : Disable LTO (enabled by default for non-Debug builds)."
+    echo "-n                : Disable native CPU tuning (enabled by default)."
+    echo "-o [opts]         : Options/arguments to pass on to CMake. Can be repeated."
+    echo "-O level          : Override the optimization level [0..3] (default: 3 for RelWithDebInfo)."
     echo "-p                : Package after building."
+    echo "-P phase          : Enable PGO [generate, use]."
+    echo "-R path           : PGO profile directory (GCC) or .profdata file (Clang)."
     echo "-t build-type     : Build type [Debug, Release, RelWithDebInfo] (default: Release)."
+    echo "-T                : Do not build testrunners."
+    echo "-y                : Build Python bindings (implies shared libraries)."
 }
 
 if ! command -v python3 &>/dev/null; then
@@ -58,7 +66,7 @@ generator="Unix Makefiles"
 cCacheFlag=""
 cxx="g++"
 projects=()                             # <== list of projects to build
-cmakeArguments=""                       # <== semicolon-separated list of options to pass to CMake
+cmakeArguments=()                       # <== extra options to pass to CMake
 cmakeCxxFlags=""                        # <== value to set for CMAKE_CXX_FLAGS
 cmakeLinkerFlags=""                     # <== value to set for CMAKE_{EXE,SHARED,MODULE}_LINKER_FLAGS
 openmpRoot=""                           # <== root of the OpenMP runtime (acpp only)
@@ -82,7 +90,7 @@ case "$(uname -s)" in
 esac
 
 # Parse command line arguments.
-while getopts ":a: h p t: b: c: i: j: o:" arg; do
+while getopts ":a:hfpt:b:c:i:j:o:LnO:P:R:Ty" arg; do
     case "$arg" in
         a)  # Add a project to the list of compiled ones.
             [[ "$OPTARG" = "cieutils" || "$OPTARG" = "linalg" || "$OPTARG" = "geo" || "$OPTARG" = "fem" || "$OPTARG" = "ciegl" || "$OPTARG" = "bad_apple" || "$OPTARG" = "benchmarks" || "$OPTARG" = "fem_examples" || "$OPTARG" = "geo_examples" ]] || (print_help && echo "Invalid project name: '$OPTARG'" && exit 1)
@@ -149,6 +157,30 @@ while getopts ":a: h p t: b: c: i: j: o:" arg; do
                 exit 1
             fi
             ;;
+        f)  # Enable fast math.
+            cmakeArguments+=("-DCIE_ENABLE_FAST_MATH=ON")
+            ;;
+        L)  # Disable LTO.
+            cmakeArguments+=("-DCIE_ENABLE_LTO=OFF")
+            ;;
+        n)  # Disable native CPU tuning.
+            cmakeArguments+=("-DCIE_ENABLE_NATIVE_ARCH=OFF")
+            ;;
+        O)  # Override the optimization level.
+            cmakeArguments+=("-DCIE_OPTIMIZATION_LEVEL=$OPTARG")
+            ;;
+        P)  # Enable a PGO phase.
+            cmakeArguments+=("-DCIE_ENABLE_PGO=ON" "-DCIE_PGO_MODE=$OPTARG")
+            ;;
+        R)  # Set the PGO profile path.
+            cmakeArguments+=("-DCIE_PGO_PROFILE=$OPTARG")
+            ;;
+        T)  # Do not build testrunners.
+            cmakeArguments+=("-DCIE_BUILD_TESTS=OFF")
+            ;;
+        y)  # Build Python bindings (implies shared libraries).
+            cmakeArguments+=("-DCIE_ENABLE_PYTHON=ON")
+            ;;
         i)  # Set install directory.
             installDir="$OPTARG"
             ;;
@@ -161,11 +193,7 @@ while getopts ":a: h p t: b: c: i: j: o:" arg; do
             elif [[ "$OPTARG" =~ ^-DCMAKE_(EXE|SHARED|MODULE)_LINKER_FLAGS=(.*)$ ]]; then
                 cmakeLinkerFlags="${cmakeLinkerFlags}${BASH_REMATCH[2]} "
             else
-                if [ "$cmakeArguments" = "" ]; then
-                    cmakeArguments="$OPTARG"
-                else
-                    cmakeArguments="$cmakeArguments;$OPTARG"
-                fi
+                cmakeArguments+=("$OPTARG")
             fi
             ;;
         \?) # Unrecognized argument.

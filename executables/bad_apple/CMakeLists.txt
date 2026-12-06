@@ -6,6 +6,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 string(TOUPPER ${PROJECT_NAME} PROJECT_NAME_UPPER)
 
+# Shared compiler options (also available when this project is built standalone).
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake")
+include(CIECompilerOptions)
+
 # Declare all CMake settings
 set(${PROJECT_NAME_UPPER}_ENABLE_PROFILING                  OFF CACHE BOOL "Enable profiling macros.")
 set(${PROJECT_NAME_UPPER}_ENABLE_OUT_OF_RANGE_CHECKS        OFF CACHE BOOL "Enable macros for checking out-of-range errors.")
@@ -51,6 +55,7 @@ endif ()
 
 target_link_libraries(${PROJECT_NAME} PRIVATE cie::ciegl)
 target_include_directories(${PROJECT_NAME} PRIVATE "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>")
+cie_apply_optimizations(${PROJECT_NAME})
 
 set_target_properties(${PROJECT_NAME} PROPERTIES
                       LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"

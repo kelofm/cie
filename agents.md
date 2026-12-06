@@ -48,10 +48,54 @@ CiE is a superproject consisting of several subprojects located either in `libra
 
 The default build command is:
 ```bash
-./build.sh -c acpp -t RelWithDebInfo -a cieutils -a linalg -a geo -a fem -a fem_examples`
+./build.sh -c acpp -t RelWithDebInfo -a cieutils -a linalg -a geo -a fem -a fem_examples
 ```
 
-This script can be queries for help (`-h`). You can select a different compiler, choose a build type, pick which subprojects to compile, etc.
+This script can be queried for help (`-h`). You can select a different compiler, choose a build type, pick which subprojects to compile, etc.
+
+Libraries are built as **static** libraries by default. Shared libraries are only built when Python bindings are requested (`-y`), because the Python modules link against shared libraries. Python bindings are disabled by default.
+
+Compiler optimization settings live in `cmake/CIECompilerOptions.cmake` and are applied to every library, testrunner, Python module and executable. Defaults for non-Debug builds:
+
+- **LTO** enabled (`-L` disables it).
+- **Native CPU tuning** enabled (`-n` disables it). On ARM64 (Apple M1) this uses `-mcpu=native`; on x86 it uses `-march=native -mtune=native`. Override the detected flags with `-o -DCIE_NATIVE_ARCH_FLAGS_OVERRIDE=<flags>` (e.g. `-march=x86-64-v3` for a portable binary).
+- **Split DWARF** enabled on ELF platforms.
+- `-fno-plt`, `-Wl,--as-needed`, and, for shared builds, `-fno-semantic-interposition` and `-fvisibility-inlines-hidden`.
+
+`RelWithDebInfo` builds default to **`-O3`** (overriding the build type's `-O2`), because that was measurably faster on the `poisson2D` benchmark. Use `-O 2` to restore the build type's optimization level.
+
+Additional build switches:
+
+```bash
+./build.sh ... -O 2      # restore the build type's -O2
+./build.sh ... -f        # -ffast-math (numerics change; benchmark only)
+./build.sh ... -T        # do not build testrunners
+./build.sh ... -y        # Python bindings (implies shared libraries)
+```
+
+`-ffast-math` is deliberately opt-in. The solver contains explicit `std::isfinite`/Infinity handling, so fast-math changes results and has been observed to break `poisson2D` postprocessing. Do not use it for correctness runs.
+
+### Profile-guided optimization
+
+`pgo.sh` runs the complete two-phase PGO workflow using `poisson2D` as the training workload:
+
+```bash
+./pgo.sh -c acpp
+./pgo.sh -c acpp -r 3 -O 3 -f     # more training runs, -O3, fast-math
+```
+
+It builds an instrumented tree in `build-pgo`, runs the training workload, merges the profiles, wipes the CMake cache, and rebuilds the same directory with the profiles. The profile directory (`build-pgo-profile`) lives outside the build tree so it survives the cache wipe. GCC requires the same build directory path in both phases; the script takes care of that.
+
+### Benchmarking
+
+`benchmark_poisson2D.sh` builds and runs `poisson2D` under several optimization configurations and prints wall-clock and application-reported timings:
+
+```bash
+./benchmark_poisson2D.sh -c acpp
+./benchmark_poisson2D.sh -c gcc -r 5 all
+```
+
+Available configurations: `baseline` (shared, `-O2`, no LTO/native), `static`, `lto`, `lto-native` (all at `-O2`), `lto-native-o3` (project default), `lto-native-fastmath`, and `pgo`.
 
 ## Tests
 

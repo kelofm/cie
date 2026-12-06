@@ -6,6 +6,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 string(TOUPPER ${PROJECT_NAME} PROJECT_NAME_UPPER)
 
+# Shared compiler options (also available when this project is built standalone).
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake")
+include(CIECompilerOptions)
+
 # Declare all CMake settings
 set(CIE_ENABLE_SYCL                                         OFF CACHE BOOL "Build CiE projects with SYCL support.")
 set(CIE_ENABLE_MPI                                          OFF CACHE BOOL "Build CiE projects with MPI support")
@@ -13,9 +17,9 @@ set(CIE_ENABLE_EXCEPTION_TRACING                            ON  CACHE BOOL "Catc
 set(CIE_ENABLE_PROFILING                                    OFF CACHE BOOL "Enable CiE projects profiling macros.")
 set(CIE_ENABLE_OUT_OF_RANGE_CHECKS                          OFF CACHE BOOL "Enable macros for checking out-of-range errors.")
 set(CIE_ENABLE_DIVISION_BY_ZERO_CHECKS                      OFF CACHE BOOL "Enable macros for checking division by zero errors.")
-set(${PROJECT_NAME_UPPER}_BUILD_SHARED_LIBRARY              ON CACHE BOOL "build shared libraries instead of static ones")
-set(${PROJECT_NAME_UPPER}_BUILD_PYTHON_MODULE               ON CACHE BOOL "build python bindings for ${PROJECT_NAME}")
-set(${PROJECT_NAME_UPPER}_BUILD_TESTS                       ON CACHE BOOL "build testrunner for ${PROJECT_NAME}")
+set(${PROJECT_NAME_UPPER}_BUILD_SHARED_LIBRARY              ${CIE_ENABLE_PYTHON} CACHE BOOL "build shared libraries instead of static ones")
+set(${PROJECT_NAME_UPPER}_BUILD_PYTHON_MODULE               ${CIE_ENABLE_PYTHON} CACHE BOOL "build python bindings for ${PROJECT_NAME}")
+set(${PROJECT_NAME_UPPER}_BUILD_TESTS                       ${CIE_BUILD_TESTS}   CACHE BOOL "build testrunner for ${PROJECT_NAME}")
 
 # Static paths
 if(APPLE)
@@ -65,19 +69,21 @@ if (${${PROJECT_NAME_UPPER}_BUILD_SHARED_LIBRARY} OR ${${PROJECT_NAME_UPPER}_BUI
     add_library(
         ${PROJECT_NAME}
         SHARED)
-    set_property(
-        TARGET
-            ${PROJECT_NAME}
-        PROPERTY
-            POSITION_INDEPENDENT_CODE 1)
 else()
     add_library(
         ${PROJECT_NAME}
         STATIC)
 endif()
+set_property(
+    TARGET
+        ${PROJECT_NAME}
+    PROPERTY
+        POSITION_INDEPENDENT_CODE 1)
 add_library(
     cie::${PROJECT_NAME}
     ALIAS ${PROJECT_NAME})
+
+cie_apply_optimizations(${PROJECT_NAME})
 
 # Generate sources from source templates
 file(GLOB source_templates CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp.in")
@@ -246,6 +252,7 @@ if (${PROJECT_NAME_UPPER}_BUILD_TESTS)
         ${PROJECT_NAME}_testrunner
         PRIVATE ${PROJECT_NAME}
         Catch2::Catch2)
+    cie_apply_optimizations(${PROJECT_NAME}_testrunner)
     set_target_properties(
         ${PROJECT_NAME}_testrunner
         PROPERTIES
@@ -277,6 +284,7 @@ if (${PROJECT_NAME_UPPER}_BUILD_PYTHON_MODULE)
         ${PROJECT_NAME}_python_bindings
         PRIVATE
         ${PROJECT_NAME})
+    cie_apply_optimizations(${PROJECT_NAME}_python_bindings)
     set_target_properties(
         ${PROJECT_NAME}_python_bindings
         PROPERTIES

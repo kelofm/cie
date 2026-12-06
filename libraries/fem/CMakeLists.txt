@@ -6,11 +6,15 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 string(TOUPPER ${PROJECT_NAME} PROJECT_NAME_UPPER)
 
+# Shared compiler options (also available when this project is built standalone).
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake")
+include(CIECompilerOptions)
+
 # Declare all CMake settings
 set(CIE_ENABLE_HDF5                                         OFF CACHE BOOL "build with HDF5 IO support")
-set(${PROJECT_NAME_UPPER}_BUILD_SHARED_LIBRARY              ON CACHE BOOL "build shared libraries instead of static ones")
-set(${PROJECT_NAME_UPPER}_BUILD_PYTHON_MODULE               ON CACHE BOOL "build python bindings for ${PROJECT_NAME}")
-set(${PROJECT_NAME_UPPER}_BUILD_TESTS                       ON CACHE BOOL "build testrunner for ${PROJECT_NAME}")
+set(${PROJECT_NAME_UPPER}_BUILD_SHARED_LIBRARY              ${CIE_ENABLE_PYTHON} CACHE BOOL "build shared libraries instead of static ones")
+set(${PROJECT_NAME_UPPER}_BUILD_PYTHON_MODULE               ${CIE_ENABLE_PYTHON} CACHE BOOL "build python bindings for ${PROJECT_NAME}")
+set(${PROJECT_NAME_UPPER}_BUILD_TESTS                       ${CIE_BUILD_TESTS}   CACHE BOOL "build testrunner for ${PROJECT_NAME}")
 
 # Language server
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -36,11 +40,13 @@ endif()
 file(GLOB_RECURSE sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/packages/*/src/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
 if (${${PROJECT_NAME_UPPER}_BUILD_SHARED_LIBRARY} OR ${${PROJECT_NAME_UPPER}_BUILD_PYTHON_MODULE})
     add_library(${PROJECT_NAME} SHARED ${sources})
-    set_property(TARGET ${PROJECT_NAME} PROPERTY POSITION_INDEPENDENT_CODE 1)
 else()
     add_library(${PROJECT_NAME} STATIC ${sources})
 endif()
+set_property(TARGET ${PROJECT_NAME} PROPERTY POSITION_INDEPENDENT_CODE 1)
 add_library(cie::${PROJECT_NAME} ALIAS ${PROJECT_NAME})
+
+cie_apply_optimizations(${PROJECT_NAME})
 
 if ("${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU")
     target_compile_options(${PROJECT_NAME} PRIVATE
@@ -97,6 +103,7 @@ if (${PROJECT_NAME_UPPER}_BUILD_TESTS)
     find_package(Catch2 REQUIRED)
     add_executable(${PROJECT_NAME}_testrunner ${test_sources})
     target_link_libraries(${PROJECT_NAME}_testrunner PRIVATE ${PROJECT_NAME} Catch2::Catch2)
+    cie_apply_optimizations(${PROJECT_NAME}_testrunner)
     set_target_properties(${PROJECT_NAME}_testrunner PROPERTIES
                           RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 endif()
@@ -112,6 +119,7 @@ if (${PROJECT_NAME_UPPER}_BUILD_PYTHON_MODULE)
     file(GLOB_RECURSE python_module_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/python/bindings/*.cpp")
     pybind11_add_module(${PROJECT_NAME}_python_bindings MODULE ${python_module_sources})
     target_link_libraries(${PROJECT_NAME}_python_bindings PRIVATE ${PROJECT_NAME})
+    cie_apply_optimizations(${PROJECT_NAME}_python_bindings)
     set_target_properties(${PROJECT_NAME}_python_bindings PROPERTIES
                           LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
                           ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"

@@ -6,6 +6,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 string(TOUPPER ${PROJECT_NAME} PROJECT_NAME_UPPER)
 
+# Shared compiler options (also available when this project is built standalone).
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake")
+include(CIECompilerOptions)
+
 # Language server
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
@@ -67,6 +71,9 @@ foreach(directory ${directories})
 
     # Link dependencies.
     target_link_libraries(${driver_name} PRIVATE cie::geo)
+
+    # Optimizations.
+    cie_apply_optimizations(${driver_name})
 
     # Installation.
     set_target_properties(
