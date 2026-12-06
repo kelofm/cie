@@ -67,7 +67,9 @@ public:
     /// @brief Number of jobs in the queue.
     Size numberOfJobs() const noexcept;
 
-    /// @brief Block execution until all threads reach this barrier.
+    /** @brief Block execution until all threads reach this barrier.
+     *  @note Must be called from the thread that constructed the pool, not from a worker.
+     */
     void barrier();
 
     /// @brief Get the index of the caller's thread in the internal container.
@@ -87,7 +89,9 @@ private:
 
     /** @brief Looping function running on all threads
      *  @details Upon notification, sets the lock and checks the job queue,
-     *           strips and executes one if there are any.
+     *           strips and executes one if there are any. If the queue is
+     *           empty and a barrier was requested, the thread participates
+     *           in the barrier.
      */
     void jobScheduler();
 
@@ -103,15 +107,19 @@ private:
 
     mutable Mutex _mutex;
 
-    std::condition_variable _idleCondition;
+    std::condition_variable _jobCondition;
 
-    std::condition_variable _barrierCondition;
+    /// @brief Number of workers that are not currently waiting at a barrier.
+    alignas(64) std::atomic<Size> _activeThreads;
 
-    std::condition_variable _masterCondition;
+    /// @brief Number of workers that arrived at the current barrier.
+    alignas(64) std::atomic<Size> _arrivedThreads;
 
-    std::atomic<Size> _numberOfActiveThreads;
+    /// @brief Set while the master waits for a barrier to complete.
+    std::atomic<bool> _barrierRequested;
 
-    std::atomic<bool> _barrier;
+    /// @brief Incremented by the master to release a barrier.
+    alignas(64) std::atomic<Size> _barrierGeneration;
 };
 
 

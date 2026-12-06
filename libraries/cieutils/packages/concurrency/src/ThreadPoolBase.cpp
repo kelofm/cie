@@ -6,7 +6,6 @@
 // --- STL Includes ---
 #include <algorithm>
 #include <cstdlib>
-#include <cstdlib>
 #include <iostream>
 #include <thread>
 
@@ -15,7 +14,11 @@ namespace cie::mp {
 
 
 ThreadPoolBase::ThreadPoolBase(Size size) :
-    _terminate(false)
+    _terminate(false),
+    _activeThreads(0),
+    _arrivedThreads(0),
+    _barrierRequested(false),
+    _barrierGeneration(0)
 {
     CIE_CHECK(size != 0, "Cannot create thread pool of size 0!")
     CIE_BEGIN_EXCEPTION_TRACING
@@ -25,12 +28,13 @@ ThreadPoolBase::ThreadPoolBase(Size size) :
     if (maxNumberOfThreads < size) {
         size = maxNumberOfThreads;
     }
-    _barrier = false;
+
+    _activeThreads.store(size, std::memory_order_release);
 
     // Initialize threads
     _threads.reserve(size);
 
-    for (_numberOfActiveThreads=0; _numberOfActiveThreads<size; ++_numberOfActiveThreads) {
+    for (Size iThread=0; iThread<size; ++iThread) {
         _threads.emplace_back(&ThreadPoolBase::jobScheduler, this);
     }
     CIE_END_EXCEPTION_TRACING
@@ -75,20 +79,44 @@ Size ThreadPoolBase::maxNumberOfThreads() noexcept
 void ThreadPoolBase::barrier()
 {
     CIE_BEGIN_EXCEPTION_TRACING
-    Lock lock(_mutex);
+    const Size threadCount = _threads.size();
 
-    CIE_CHECK(!_barrier,
-              "barrier was called on an ongoing barrier!")
+    // Wait until all workers have left the previous barrier.
+    Size active = _activeThreads.load(std::memory_order_acquire);
+    while (active != threadCount
+           && !_terminate.load(std::memory_order_acquire)) {
+        _activeThreads.wait(active);
+        active = _activeThreads.load(std::memory_order_acquire);
+    }
+    if (_terminate.load(std::memory_order_acquire)) return;
 
-    _masterCondition.wait(lock,
-                          [this]{return _numberOfActiveThreads == _threads.size();});
-    _barrier = true;
-    _idleCondition.notify_all();
-    _masterCondition.wait(lock,
-                          [this]{return (_terminate) || (_numberOfActiveThreads == 0);});
+    // Announce the barrier. The lock is required so a worker cannot miss the
+    // condition variable notification that announces this barrier.
+    {
+        ScopedLock lock(_mutex);
+        _arrivedThreads.store(0, std::memory_order_release);
+        _barrierRequested.store(true, std::memory_order_release);
+    }
+    _jobCondition.notify_all();
 
-    _barrier = false;
-    _barrierCondition.notify_all();
+    // Wait until every worker has arrived.
+    Size arrived = _arrivedThreads.load(std::memory_order_acquire);
+    while (arrived != threadCount
+           && !_terminate.load(std::memory_order_acquire)) {
+        _arrivedThreads.wait(arrived);
+        arrived = _arrivedThreads.load(std::memory_order_acquire);
+    }
+    if (arrived != threadCount) return; // termination requested
+
+    // Release the barrier. Clearing the request before advancing the
+    // generation prevents a worker that observes the new generation from
+    // immediately re-entering the barrier.
+    {
+        ScopedLock lock(_mutex);
+        _barrierRequested.store(false, std::memory_order_release);
+    }
+    _barrierGeneration.fetch_add(1, std::memory_order_acq_rel);
+    _barrierGeneration.notify_all();
     CIE_END_EXCEPTION_TRACING
 }
 
@@ -96,11 +124,18 @@ void ThreadPoolBase::barrier()
 void ThreadPoolBase::terminate()
 {
     {
-        //ScopedLock lock(_mutex);
-        _terminate = true;
-        _idleCondition.notify_all();
-        _barrierCondition.notify_all();
+        // The lock synchronizes with the workers' condition variable predicate.
+        ScopedLock lock(_mutex);
+        _terminate.store(true, std::memory_order_release);
+        _barrierRequested.store(false, std::memory_order_release);
     }
+
+    // Release any workers waiting at a barrier and wake workers waiting for jobs.
+    _barrierGeneration.fetch_add(1, std::memory_order_acq_rel);
+    _barrierGeneration.notify_all();
+    _jobCondition.notify_all();
+    _activeThreads.notify_all();
+    _arrivedThreads.notify_all();
 
     for (auto& r_thread : _threads) {
         r_thread.join();
@@ -114,50 +149,67 @@ void ThreadPoolBase::jobScheduler()
 {
     while (true) {
         ThreadPoolBase::Job job = nullptr;
+        bool shouldTerminate = false;
+        bool shouldBarrier = false;
 
         {
             Lock lock(_mutex);
-            _idleCondition.wait(
-                lock,
-                [this]{return !_jobs.empty() || _terminate || _barrier;}
-            );
+            if (_jobs.empty()
+                && !_terminate.load(std::memory_order_acquire)
+                && !_barrierRequested.load(std::memory_order_acquire)) {
+                _jobCondition.wait(
+                    lock,
+                    [this] {
+                        return !_jobs.empty()
+                            || _terminate.load(std::memory_order_acquire)
+                            || _barrierRequested.load(std::memory_order_acquire);
+                    });
+            }
 
             // Got a job? -> strip it!
             if (!_jobs.empty()) {
-                job = _jobs.front();
+                job = std::move(_jobs.front());
                 _jobs.pop();
+            } else if (_terminate.load(std::memory_order_acquire)) {
+                shouldTerminate = true;
+            } else if (_barrierRequested.load(std::memory_order_acquire)) {
+                shouldBarrier = true;
             }
         }
 
-        // Have a stripped job? -> execute it!
         if (job) {
             job();
-        } else {
-            // Don't have a stripped job? -> terminate or set blocked for barrier
-            Lock lock(_mutex);
+            continue;
+        }
+        if (shouldTerminate) break;
+        if (!shouldBarrier) continue;
 
-            // Terminate thread
-            if (_terminate) {
-                break;
-            }
+        // Arrive at the barrier.
+        const Size threadCount = _threads.size();
+        const Size generation = _barrierGeneration.load(std::memory_order_acquire);
+        _activeThreads.fetch_sub(1, std::memory_order_acq_rel);
+        const Size arrived =
+            _arrivedThreads.fetch_add(1, std::memory_order_acq_rel) + 1;
+        if (arrived == threadCount) {
+            _arrivedThreads.notify_all();
+        }
 
-            // Enqueue at barrier
-            else if (_barrier) {
-                --_numberOfActiveThreads;
-                _masterCondition.notify_all();
-                _barrierCondition.wait(lock,
-                                       [this]{ return (!_barrier) || _terminate; });
+        // Wait until the master advances the generation.
+        Size current = _barrierGeneration.load(std::memory_order_acquire);
+        while (current == generation
+               && !_terminate.load(std::memory_order_acquire)) {
+            _barrierGeneration.wait(current);
+            current = _barrierGeneration.load(std::memory_order_acquire);
+        }
 
-                ++_numberOfActiveThreads;
-                _masterCondition.notify_all();
-            } else {
-                // No job and no barrier yet. This can happen when a worker finishes the
-                // last queued job just before the master announces the barrier. Wait for
-                // the next event instead of treating it as an invalid state.
-                _idleCondition.wait(lock,
-                                    [this]{ return !_jobs.empty() || _terminate || _barrier; });
-            }
-        } // job queue empty
+        // Leave the barrier.
+        const Size active =
+            _activeThreads.fetch_add(1, std::memory_order_acq_rel) + 1;
+        if (active == threadCount) {
+            _activeThreads.notify_all();
+        }
+
+        if (_terminate.load(std::memory_order_acquire)) break;
     }
 }
 

@@ -27,7 +27,7 @@ inline void ThreadPoolBase::queueJob(Job&& r_job)
         ScopedLock lock(_mutex);
         _jobs.emplace(std::move(r_job));
     }
-    _idleCondition.notify_one();
+    _jobCondition.notify_one();
 }
 
 
@@ -37,7 +37,7 @@ inline void ThreadPoolBase::queueJob(const Job& r_job)
         ScopedLock lock(_mutex);
         _jobs.push(r_job);
     }
-    _idleCondition.notify_one();
+    _jobCondition.notify_one();
 }
 
 
