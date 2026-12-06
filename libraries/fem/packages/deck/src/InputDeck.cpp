@@ -1,5 +1,5 @@
 // --- FEM Includes ---
-#include "packages/io/inc/InputDeck.hpp"
+#include "packages/deck/inc/InputDeck.hpp"
 #include "packages/io/inc/VTKHDF.hpp"
 
 // --- Geo Includes ---
@@ -17,15 +17,14 @@
 #include <tuple>
 #include <utility>
 #include <vector>
+#include <unordered_set>
 
 namespace cie::fem {
-
-namespace detail {
 
 template <concepts::Numeric TScalar,
           unsigned ParametricDimension,
           unsigned PhysicalDimension>
-struct TesselatedBase<TScalar, ParametricDimension, PhysicalDimension>::Impl {
+struct TesselatedDomain<TScalar, ParametricDimension, PhysicalDimension>::Impl {
     virtual ~Impl() = default;
 
     std::string name;
@@ -226,46 +225,46 @@ struct TesselatedBase<TScalar, ParametricDimension, PhysicalDimension>::Impl {
         }
     }; // struct HDF5Loader
 #endif
-}; // struct TesselatedBase::Impl
+}; // struct TesselatedDomain::Impl
 
 template <concepts::Numeric TScalar,
           unsigned ParametricDimension,
           unsigned PhysicalDimension>
-TesselatedBase<TScalar, ParametricDimension, PhysicalDimension>::
-    TesselatedBase()
+TesselatedDomain<TScalar, ParametricDimension, PhysicalDimension>::
+    TesselatedDomain()
     : _pImpl(new Impl) {}
 
 template <concepts::Numeric TScalar,
           unsigned ParametricDimension,
           unsigned PhysicalDimension>
-TesselatedBase<TScalar, ParametricDimension, PhysicalDimension>::TesselatedBase(
-    std::unique_ptr<Impl> pImpl)
+TesselatedDomain<TScalar, ParametricDimension, PhysicalDimension>::
+    TesselatedDomain(std::unique_ptr<Impl> pImpl)
     : _pImpl(std::move(pImpl)) {}
 
 template <concepts::Numeric TScalar,
           unsigned ParametricDimension,
           unsigned PhysicalDimension>
-TesselatedBase<TScalar, ParametricDimension, PhysicalDimension>::TesselatedBase(
-    TesselatedBase&& rRhs) noexcept = default;
+TesselatedDomain<TScalar, ParametricDimension, PhysicalDimension>::
+    TesselatedDomain(TesselatedDomain&& rRhs) noexcept = default;
 
 template <concepts::Numeric TScalar,
           unsigned ParametricDimension,
           unsigned PhysicalDimension>
-TesselatedBase<TScalar, ParametricDimension, PhysicalDimension>&
-TesselatedBase<TScalar, ParametricDimension, PhysicalDimension>::operator=(
-    TesselatedBase&& rRhs) noexcept = default;
+TesselatedDomain<TScalar, ParametricDimension, PhysicalDimension>&
+TesselatedDomain<TScalar, ParametricDimension, PhysicalDimension>::operator=(
+    TesselatedDomain&& rRhs) noexcept = default;
 
 template <concepts::Numeric TScalar,
           unsigned ParametricDimension,
           unsigned PhysicalDimension>
-TesselatedBase<TScalar, ParametricDimension, PhysicalDimension>::
-    ~TesselatedBase() = default;
+TesselatedDomain<TScalar, ParametricDimension, PhysicalDimension>::
+    ~TesselatedDomain() = default;
 
 template <concepts::Numeric TScalar,
           unsigned ParametricDimension,
           unsigned PhysicalDimension>
 std::string_view
-TesselatedBase<TScalar, ParametricDimension, PhysicalDimension>::name()
+TesselatedDomain<TScalar, ParametricDimension, PhysicalDimension>::name()
     const noexcept {
     return _pImpl->name;
 }
@@ -274,7 +273,7 @@ template <concepts::Numeric TScalar,
           unsigned ParametricDimension,
           unsigned PhysicalDimension>
 std::optional<geo::stack::Box<PhysicalDimension, TScalar>>
-TesselatedBase<TScalar, ParametricDimension, PhysicalDimension>::bounds(
+TesselatedDomain<TScalar, ParametricDimension, PhysicalDimension>::bounds(
     OptionalRef<mp::ThreadPoolBase> rMaybeThreads) const {
     std::optional<geo::stack::Box<PhysicalDimension, TScalar>> maybeBounds;
     CIE_BEGIN_EXCEPTION_TRACING
@@ -288,9 +287,8 @@ TesselatedBase<TScalar, ParametricDimension, PhysicalDimension>::bounds(
 template <concepts::Numeric TScalar,
           unsigned ParametricDimension,
           unsigned PhysicalDimension>
-std::size_t
-TesselatedBase<TScalar, ParametricDimension, PhysicalDimension>::geometryCount()
-    const noexcept {
+std::size_t TesselatedDomain<TScalar, ParametricDimension, PhysicalDimension>::
+    geometryCount() const noexcept {
     return _pImpl->coordinates.size() / this->verticesPerGeometry() /
            this->coordinatesPerVertex();
 }
@@ -298,7 +296,7 @@ TesselatedBase<TScalar, ParametricDimension, PhysicalDimension>::geometryCount()
 template <concepts::Numeric TScalar,
           unsigned ParametricDimension,
           unsigned PhysicalDimension>
-unsigned TesselatedBase<TScalar, ParametricDimension, PhysicalDimension>::
+unsigned TesselatedDomain<TScalar, ParametricDimension, PhysicalDimension>::
     verticesPerGeometry() const noexcept {
     return ParametricDimension + 1;
 }
@@ -306,7 +304,7 @@ unsigned TesselatedBase<TScalar, ParametricDimension, PhysicalDimension>::
 template <concepts::Numeric TScalar,
           unsigned ParametricDimension,
           unsigned PhysicalDimension>
-unsigned TesselatedBase<TScalar, ParametricDimension, PhysicalDimension>::
+unsigned TesselatedDomain<TScalar, ParametricDimension, PhysicalDimension>::
     coordinatesPerVertex() const noexcept {
     return PhysicalDimension;
 }
@@ -315,7 +313,7 @@ template <concepts::Numeric TScalar,
           unsigned ParametricDimension,
           unsigned PhysicalDimension>
 std::span<const TScalar>
-TesselatedBase<TScalar, ParametricDimension, PhysicalDimension>::coordinates()
+TesselatedDomain<TScalar, ParametricDimension, PhysicalDimension>::coordinates()
     const noexcept {
     return _pImpl->coordinates;
 }
@@ -323,7 +321,7 @@ TesselatedBase<TScalar, ParametricDimension, PhysicalDimension>::coordinates()
 template <concepts::Numeric TScalar,
           unsigned ParametricDimension,
           unsigned PhysicalDimension>
-void TesselatedBase<TScalar, ParametricDimension, PhysicalDimension>::load(
+void TesselatedDomain<TScalar, ParametricDimension, PhysicalDimension>::load(
     Ref<cie::io::JSONObject> rConfiguration) {
     std::unique_ptr<typename Impl::Loader> pLoader;
     cie::io::JSONObject schemaDefinition = this->makeSchema();
@@ -354,7 +352,7 @@ template <concepts::Numeric TScalar,
           unsigned ParametricDimension,
           unsigned PhysicalDimension>
 cie::io::JSONObject
-TesselatedBase<TScalar, ParametricDimension, PhysicalDimension>::makeSchema()
+TesselatedDomain<TScalar, ParametricDimension, PhysicalDimension>::makeSchema()
     const {
     CIE_BEGIN_EXCEPTION_TRACING
         cie::io::JSONObject schema(std::string{R"({
@@ -367,199 +365,21 @@ TesselatedBase<TScalar, ParametricDimension, PhysicalDimension>::makeSchema()
     CIE_END_EXCEPTION_TRACING
 }
 
-} // namespace detail
-
-template <class TScalar,
-          unsigned ParametricDimension,
-          unsigned PhysicalDimension>
-struct TesselatedWeakDirichlet<TScalar,
-                               ParametricDimension,
-                               PhysicalDimension>::Impl
-    : detail::TesselatedBase<TScalar, ParametricDimension, PhysicalDimension>::
-          Impl {
-    std::vector<TScalar> states;
-
-#ifdef CIE_ENABLE_HDF5
-    using Base =
-        detail::TesselatedBase<TScalar, ParametricDimension, PhysicalDimension>;
-    using BaseImpl = typename Base::Impl;
-    using BaseHDF5Loader = typename BaseImpl::HDF5Loader;
-
-    struct HDF5Loader : BaseHDF5Loader {
-        using Prefix = typename BaseHDF5Loader::Prefix;
-
-        void load(Ref<BaseImpl> rImpl,
-                  Ref<cie::io::JSONObject> rConfiguration) const override {
-            CIE_BEGIN_EXCEPTION_TRACING
-                BaseHDF5Loader::load(rImpl, rConfiguration);
-
-                const std::filesystem::path filePath =
-                    rConfiguration["file"].as<std::string>();
-                const Prefix groupPrefix =
-                    rConfiguration["group"].as<std::string>();
-                const std::string stateName =
-                    rConfiguration["state"].as<std::string>();
-
-                cie::io::VTKHDF::Input input(filePath);
-
-                // Read the nodal state from PointData.
-                const Prefix statePrefix =
-                    groupPrefix / "PointData" / stateName;
-                const auto stateShape = input.datasetShape(statePrefix);
-                CIE_CHECK(
-                    stateShape.size() == 1 || stateShape.size() == 2,
-                    std::format("expecting the \"{}\" dataset of group "
-                                "\"{}\" to have rank 1 or 2, but got rank {}",
-                                stateName,
-                                statePrefix.parent_path().string(),
-                                stateShape.size()))
-                const std::size_t stateComponentCount =
-                    stateShape.size() == 1 ? 1ul : stateShape[1];
-                std::vector<TScalar> pointStates(
-                    input.datasetSize(statePrefix));
-                input.readDataset<TScalar>(statePrefix, pointStates);
-
-                const auto vertexShape =
-                    input.datasetShape(groupPrefix / "Points");
-                CIE_CHECK(vertexShape.size() == 2,
-                          std::format("expecting the \"Points\" dataset of "
-                                      "group \"{}\" to have rank 2, but got "
-                                      "rank {}",
-                                      groupPrefix.string(),
-                                      vertexShape.size()))
-                CIE_CHECK(stateShape[0] == vertexShape[0],
-                          std::format("expecting PointData \"{}\" to have {} "
-                                      "entries, but got {}",
-                                      stateName,
-                                      vertexShape[0],
-                                      stateShape[0]))
-
-                const auto topology =
-                    BaseHDF5Loader::readTopology(groupPrefix, input);
-                Ref<Impl> rWeakImpl = static_cast<Ref<Impl>>(rImpl);
-                rWeakImpl.states =
-                    BaseHDF5Loader::expandPointData(pointStates,
-                                                    stateComponentCount,
-                                                    stateComponentCount,
-                                                    vertexShape[0],
-                                                    topology);
-
-            CIE_END_EXCEPTION_TRACING
-        }
-
-        [[nodiscard]] cie::io::JSONObject makeSchema() const override {
-            auto schema = BaseHDF5Loader::makeSchema();
-            schema["properties"].add("state",
-                                     cie::io::JSONObject(std::string{R"({
-    "type" : "string",
-    "pattern" : "^.*$"
-})"}),
-                                     true);
-            schema["required"].push_back(std::string("state"));
-            return schema;
-        }
-    }; // struct HDF5Loader
-#endif
-}; // struct TesselatedWeakDirichlet::Impl
-
-template <class TScalar,
-          unsigned ParametricDimension,
-          unsigned PhysicalDimension>
-TesselatedWeakDirichlet<TScalar, ParametricDimension, PhysicalDimension>::
-    TesselatedWeakDirichlet()
-    : detail::TesselatedBase<TScalar, ParametricDimension, PhysicalDimension>(
-          std::make_unique<Impl>()) {}
-
-template <class TScalar,
-          unsigned ParametricDimension,
-          unsigned PhysicalDimension>
-TesselatedWeakDirichlet<TScalar, ParametricDimension, PhysicalDimension>::
-    TesselatedWeakDirichlet(TesselatedWeakDirichlet&&) noexcept = default;
-
-template <class TScalar,
-          unsigned ParametricDimension,
-          unsigned PhysicalDimension>
-TesselatedWeakDirichlet<TScalar, ParametricDimension, PhysicalDimension>::
-    ~TesselatedWeakDirichlet() = default;
-
-template <class TScalar,
-          unsigned ParametricDimension,
-          unsigned PhysicalDimension>
-TesselatedWeakDirichlet<TScalar, ParametricDimension, PhysicalDimension>&
-TesselatedWeakDirichlet<TScalar, ParametricDimension, PhysicalDimension>::
-operator=(TesselatedWeakDirichlet&&) noexcept = default;
-
-template <class TScalar,
-          unsigned ParametricDimension,
-          unsigned PhysicalDimension>
-std::span<const TScalar>
-TesselatedWeakDirichlet<TScalar, ParametricDimension, PhysicalDimension>::
-    states() const noexcept {
-    return static_cast<Ref<const Impl>>(*this->_pImpl).states;
-}
-
-template <class TScalar,
-          unsigned ParametricDimension,
-          unsigned PhysicalDimension>
-std::size_t
-TesselatedWeakDirichlet<TScalar, ParametricDimension, PhysicalDimension>::
-    statesPerVertex() const noexcept {
-    const std::size_t vertexCount =
-        this->coordinates().size() / this->coordinatesPerVertex();
-    return vertexCount
-               ? static_cast<Ref<const Impl>>(*this->_pImpl).states.size() /
-                     vertexCount
-               : 0ul;
-}
-
-template <class TScalar,
-          unsigned ParametricDimension,
-          unsigned PhysicalDimension>
-cie::io::JSONObject
-TesselatedWeakDirichlet<TScalar, ParametricDimension, PhysicalDimension>::
-    makeSchema() const {
-    CIE_BEGIN_EXCEPTION_TRACING
-        cie::io::JSONObject schema(std::string{R"({
-            "oneOf" : []
-        })"});
-#ifdef CIE_ENABLE_HDF5
-        schema["oneOf"].push_back(typename Impl::HDF5Loader().makeSchema());
-#endif
-        return schema;
-    CIE_END_EXCEPTION_TRACING
-}
-
-template <class TScalar,
-          unsigned ParametricDimension,
-          unsigned PhysicalDimension>
-void TesselatedWeakDirichlet<TScalar, ParametricDimension, PhysicalDimension>::
-    load(Ref<cie::io::JSONObject> rConfiguration) {
-    std::unique_ptr<typename Impl::Loader> pLoader;
-    cie::io::JSONObject schemaDefinition = this->makeSchema();
-
-    CIE_BEGIN_EXCEPTION_TRACING
-
-#ifdef CIE_ENABLE_HDF5
-        // Check whether the input configuration matches the HDF5 loader.
-        CIE_BEGIN_EXCEPTION_TRACING
-            cie::io::JSONSchema subschema(schemaDefinition["oneOf"][0]);
-            if (subschema.isValid(rConfiguration))
-                pLoader = std::make_unique<typename Impl::HDF5Loader>();
-        CIE_END_EXCEPTION_TRACING
-#endif
-
-        CIE_CHECK(pLoader,
-                  std::format("No loader could be constructed from the "
-                              "following definition:\n{}",
-                              (std::stringstream() << schemaDefinition).str()))
-    CIE_END_EXCEPTION_TRACING
-
-    CIE_BEGIN_EXCEPTION_TRACING
-        pLoader->load(*this->_pImpl, rConfiguration);
-    CIE_END_EXCEPTION_TRACING
-}
-
 template <class TScalar, unsigned Dim> struct InputDeck<TScalar, Dim>::Impl {
+    template <class TVisitor> void visitDomains(TVisitor&& rVisitor) const {
+        std::apply(
+            [&rVisitor](const auto&... rTuple) -> void {
+                (rVisitor(rTuple), ...);
+            },
+            tesselatedDomainSets);
+    }
+
+    template <class TVisitor> void mutateDomains(TVisitor&& rVisitor) {
+        std::apply(
+            [&rVisitor](auto&... rTuple) -> void { (rVisitor(rTuple), ...); },
+            tesselatedDomainSets);
+    }
+
     /// @details Utility function generating a tuple of classes with dimensions
     ///          ranging from @p 1 to @p Dimension.
     template <template <class, unsigned, unsigned> class T, std::size_t... Is>
@@ -568,12 +388,9 @@ template <class TScalar, unsigned Dim> struct InputDeck<TScalar, Dim>::Impl {
         return {};
     }
 
-    std::vector<TesselatedDomain<TScalar, Dimension>> tesselatedDomains;
-
-    using TesselatedWeakDirichletSets =
-        decltype(makeMemberTuple<TesselatedWeakDirichlet>(
-            std::make_index_sequence<Dimension>()));
-    TesselatedWeakDirichletSets tesselatedWeakDirichlets;
+    using TesselatedDomainSets = decltype(makeMemberTuple<TesselatedDomain>(
+        std::make_index_sequence<Dimension>()));
+    TesselatedDomainSets tesselatedDomainSets;
 
     struct DefaultDomain {
         TScalar scale = 1;
@@ -596,73 +413,48 @@ InputDeck<TScalar, Dim>::InputDeck(Ref<cie::io::JSONObject> rConfiguration)
 
     const int verbosity = rConfiguration["verbosity"].as<int>();
 
-    // Load tesselatedDomains.
+    // Load domains.
     CIE_BEGIN_EXCEPTION_TRACING
-        CIE_OPTIONAL_LOG_BLOCK(2 <= verbosity, "load tesselatedDomains")
-        const std::size_t domainCount =
-            rConfiguration["tesselatedDomains"].size();
-        for (std::size_t iDomain = 0ul; iDomain < domainCount; ++iDomain) {
-            const std::string representation =
-                rConfiguration["tesselatedDomains"][iDomain]["type"]
-                    .as<std::string>();
-
-            if (representation == "tesselated") {
-                _pImpl->tesselatedDomains.emplace_back();
-                cie::io::JSONObject domainConfiguration =
-                    rConfiguration["tesselatedDomains"][iDomain];
-                _pImpl->tesselatedDomains.back().load(domainConfiguration);
-
-                if (3 <= verbosity)
-                    utils::LoggerSingleton::get().log(
-                        std::format("loaded \"{}\"",
-                                    _pImpl->tesselatedDomains.back().name()));
-            } /*if representation == "tesselated"*/ else if (representation ==
-                                                             "default") {
-                _pImpl->defaultDomain.scale = static_cast<TScalar>(
-                    rConfiguration["tesselatedDomains"][iDomain]["scale"]
-                        .as<double>());
-            } /*else if representation == "default"*/ else {
-                CIE_THROW(
-                    Exception,
-                    std::format("invalid domain type: \"{}\"", representation))
-            }
-        } // for iDomain
-    CIE_END_EXCEPTION_TRACING
-
-    // Load dirichlet constraints.
-    CIE_BEGIN_EXCEPTION_TRACING
-        const auto makeWeakDirichlet =
-            [verbosity, &rConfiguration](auto& rWeakDirichletArray) -> void {
+        _pImpl->mutateDomains([verbosity, &rConfiguration](
+                                  auto& rTesselatedDomainArray) -> void {
             using TWeakDirichlet = typename std::remove_cvref_t<
-                decltype(rWeakDirichletArray)>::value_type;
+                decltype(rTesselatedDomainArray)>::value_type;
             const std::size_t parametricDimension =
                 TWeakDirichlet().verticesPerGeometry() - 1;
             const std::string propertyName =
-                std::format("dirichlet-{}d", parametricDimension);
+                std::format("{}D", parametricDimension);
             CIE_OPTIONAL_LOG_BLOCK(2 <= verbosity,
                                    std::format("load {}", propertyName))
 
             const std::size_t entryCount = rConfiguration[propertyName].size();
             for (std::size_t iEntry = 0ul; iEntry < entryCount; ++iEntry) {
                 CIE_BEGIN_EXCEPTION_TRACING
-                    rWeakDirichletArray.emplace_back();
-                    cie::io::JSONObject weakDirichletConfiguration =
+                    rTesselatedDomainArray.emplace_back();
+                    cie::io::JSONObject domainConfiguration =
                         rConfiguration[propertyName][iEntry];
-                    rWeakDirichletArray.back().load(weakDirichletConfiguration);
+                    rTesselatedDomainArray.back().load(domainConfiguration);
 
                     if (3 <= verbosity)
                         utils::LoggerSingleton::get().log(
                             std::format("loaded \"{}\"",
-                                        rWeakDirichletArray.back().name()));
+                                        rTesselatedDomainArray.back().name()));
                 CIE_END_EXCEPTION_TRACING
             } // for iEntry
-        }; // makeDomain
+        });
+    CIE_END_EXCEPTION_TRACING
 
-        std::apply(
-            [&makeWeakDirichlet](auto&... rPack) -> void {
-                (makeWeakDirichlet(rPack), ...);
-            },
-            _pImpl->tesselatedWeakDirichlets);
+    // Make sure domain names are unique.
+    CIE_BEGIN_EXCEPTION_TRACING
+        std::unordered_set<std::string_view> domainNames;
+        _pImpl->visitDomains([&domainNames](const auto& rDomainArray) -> void {
+            for (const auto& rDomain : rDomainArray) {
+                const auto isUnique =
+                    domainNames.emplace(rDomain.name()).second;
+                CIE_CHECK(isUnique,
+                          std::format("multiply defined domain: \"{}\"",
+                                      rDomain.name()))
+            }
+        });
     CIE_END_EXCEPTION_TRACING
 }
 
@@ -677,16 +469,23 @@ InputDeck<TScalar, Dim>&
 InputDeck<TScalar, Dim>::operator=(InputDeck&&) noexcept = default;
 
 template <class TScalar, unsigned Dim>
-std::span<const TesselatedDomain<TScalar, Dim>>
-InputDeck<TScalar, Dim>::tesselatedDomains() const noexcept {
-    return _pImpl->tesselatedDomains;
+std::vector<std::string> InputDeck<TScalar, Dim>::domainNames() const {
+    std::vector<std::string> output;
+    CIE_BEGIN_EXCEPTION_TRACING
+        _pImpl->visitDomains([&output](const auto& rDomainArray) -> void {
+            for (const auto& rDomain : rDomainArray)
+                output.emplace_back(rDomain.name());
+        });
+    CIE_END_EXCEPTION_TRACING
+    return output;
 }
 
 template <class TScalar, unsigned Dim>
 template <unsigned ParametricDimension>
-std::span<const TesselatedWeakDirichlet<TScalar, ParametricDimension, Dim>>
-InputDeck<TScalar, Dim>::tesselatedWeakDirichlets() const noexcept {
-    return std::get<ParametricDimension - 1>(_pImpl->tesselatedWeakDirichlets);
+    requires(ParametricDimension <= Dim)
+std::span<const TesselatedDomain<TScalar, ParametricDimension, Dim>>
+InputDeck<TScalar, Dim>::tesselatedDomains() const noexcept {
+    return std::get<ParametricDimension - 1>(_pImpl->tesselatedDomainSets);
 }
 
 template <class TScalar, unsigned Dim>
@@ -696,35 +495,19 @@ std::optional<geo::stack::Box<Dim, TScalar>> InputDeck<TScalar, Dim>::bounds(
 
     CIE_BEGIN_EXCEPTION_TRACING
         // Consider domain bounds.
-        for (const auto& rDomain : this->tesselatedDomains()) {
-            const auto maybeBounds = rDomain.bounds(rMaybeThreads);
-            if (maybeBounds.has_value()) {
-                if (output.has_value())
-                    geo::stack::extend(output.value(), maybeBounds.value());
-                else
-                    output = maybeBounds;
-            } // if maybeBounds
-        } // for rDomains
-
-        // Consider dirichlet bounds.
-        const auto weakDirichletBounds =
-            [&rMaybeThreads, &output](const auto& rWeakDirichletArray) -> void {
-            for (const auto& rWeakDirichlet : rWeakDirichletArray) {
-                const auto maybeBounds = rWeakDirichlet.bounds(rMaybeThreads);
+        _pImpl->visitDomains([&rMaybeThreads, &output](
+                                 const auto& rTesselatedDomainArray) -> void {
+            for (const auto& rTesselatedDomain : rTesselatedDomainArray) {
+                const auto maybeBounds =
+                    rTesselatedDomain.bounds(rMaybeThreads);
                 if (maybeBounds.has_value()) {
                     if (output.has_value())
                         geo::stack::extend(output.value(), maybeBounds.value());
                     else
                         output = maybeBounds;
                 } // if maybeBounds
-            } // for rWeakDirichlet
-        }; // weakDirichletBounds
-
-        std::apply(
-            [&weakDirichletBounds](const auto&... rTuple) -> void {
-                (weakDirichletBounds(rTuple), ...);
-            },
-            _pImpl->tesselatedWeakDirichlets);
+            } // for rTesselatedDomain
+        });
     CIE_END_EXCEPTION_TRACING
 
     return output;
@@ -740,35 +523,9 @@ cie::io::JSONObject InputDeck<TScalar, Dim>::makeSchema() const {
                     "minimum" : 0,
                     "maximum" : 4,
                     "default" : 1
-                },
-                "tesselatedDomains" : {
-                    "type" : "array",
-                    "default" : [],
-                    "items" : {
-                        "oneOf" : [
-                            {
-                                "type" : "object",
-                                "properties" : {
-                                    "type" : {
-                                        "const" : "default"
-                                    },
-                                    "scale" : {
-                                        "type" : "number",
-                                        "minimum" : 0,
-                                        "default" : 1e-6
-                                    }
-                                },
-                                "required" : ["type", "scale"]
-                            }
-                        ]
-                    }
                 }
             }
         })"});
-
-    // Add domain configuration.
-    schema["properties"]["tesselatedDomains"]["items"]["oneOf"].push_back(
-        TesselatedDomain<TScalar, Dimension>().makeSchema());
 
     // Add tesselated weak dirichlet configuration.
     const auto addTesselatedWeakDirichletSchema =
@@ -776,7 +533,7 @@ cie::io::JSONObject InputDeck<TScalar, Dim>::makeSchema() const {
         typename std::remove_cvref_t<decltype(rTesselatedWeakDirichletArray)>::
             value_type tesselatedWeakDirichlet;
         const std::string propertyName = std::format(
-            "dirichlet-{}d", tesselatedWeakDirichlet.verticesPerGeometry() - 1);
+            "{}D", tesselatedWeakDirichlet.verticesPerGeometry() - 1);
         cie::io::JSONObject subschema;
         subschema.add("type", "array");
         subschema.add("items", tesselatedWeakDirichlet.makeSchema());
@@ -788,25 +545,25 @@ cie::io::JSONObject InputDeck<TScalar, Dim>::makeSchema() const {
         [&addTesselatedWeakDirichletSchema](const auto&... rPack) -> void {
             (addTesselatedWeakDirichletSchema(rPack), ...);
         },
-        _pImpl->tesselatedWeakDirichlets);
+        _pImpl->tesselatedDomainSets);
 
     return schema;
 }
 
-#define CIE_INSTANTIATE_TESSELATED_WEAK_DIRICHLET(TScalar)                     \
-    template class TesselatedWeakDirichlet<TScalar, 1, 2>;                     \
-    template class TesselatedWeakDirichlet<TScalar, 2, 2>;
+#define CIE_INSTANTIATE_TESSELATED_DOMAIN(TScalar)                             \
+    template class TesselatedDomain<TScalar, 1, 2>;                            \
+    template class TesselatedDomain<TScalar, 2, 2>;
 
-CIE_INSTANTIATE_TESSELATED_WEAK_DIRICHLET(float)
-CIE_INSTANTIATE_TESSELATED_WEAK_DIRICHLET(double)
-#undef CIE_INSTANTIATE_TESSELATED_WEAK_DIRICHLET
+CIE_INSTANTIATE_TESSELATED_DOMAIN(float)
+CIE_INSTANTIATE_TESSELATED_DOMAIN(double)
+#undef CIE_INSTANTIATE_TESSELATED_DOMAIN
 
 #define CIE_INSTANTIATE_INPUT_DECK_2(TScalar, Dim)                             \
     template class InputDeck<TScalar, Dim>;                                    \
-    template std::span<const TesselatedWeakDirichlet<TScalar, 1, Dim>>         \
-    InputDeck<TScalar, Dim>::tesselatedWeakDirichlets<1>() const noexcept;     \
-    template std::span<const TesselatedWeakDirichlet<TScalar, 2, Dim>>         \
-    InputDeck<TScalar, Dim>::tesselatedWeakDirichlets<2>() const noexcept;
+    template std::span<const TesselatedDomain<TScalar, 1, Dim>>                \
+    InputDeck<TScalar, Dim>::tesselatedDomains<1>() const noexcept;            \
+    template std::span<const TesselatedDomain<TScalar, 2, Dim>>                \
+    InputDeck<TScalar, Dim>::tesselatedDomains<2>() const noexcept;
 
 CIE_INSTANTIATE_INPUT_DECK_2(float, 2)
 CIE_INSTANTIATE_INPUT_DECK_2(double, 2)

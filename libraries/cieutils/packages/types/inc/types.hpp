@@ -67,7 +67,13 @@ template <class T> Ptr<const T> makePtrTo(Ref<const T> ref);
 
 template <class T> Ptr<T> makePtrTo(Ref<T> ref);
 
-template <class T, class TElse = void> struct VoidSafe {
+struct Dummy {
+    constexpr Dummy() noexcept = default;
+
+    template <class T> constexpr Dummy(T&&) noexcept {}
+}; // struct Dummy
+
+template <class T, class TElse = Dummy> struct VoidSafe {
     using RightRef = T&&;
 
     using Ref = T&;
