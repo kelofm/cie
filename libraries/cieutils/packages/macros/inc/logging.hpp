@@ -10,6 +10,10 @@
 // --- STL Includes ---
 #include <optional>
 
+#define CIE_LOG_BLOCK(blockName)                                               \
+    const auto LOG_BLOCK =                                                     \
+        cie::utils::LoggerSingleton::get().newBlock(blockName);
+
 #define CIE_OPTIONAL_LOG_BLOCK(predicate, blockName)                           \
     std::optional<cie::utils::LogBlock> MAYBE_LOG_BLOCK;                       \
     if (predicate)                                                             \
