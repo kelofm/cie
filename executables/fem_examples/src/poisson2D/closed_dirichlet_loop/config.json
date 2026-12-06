@@ -93,7 +93,7 @@
                 "type": "cg",
                 "max-iterations" : 5e3,
                 "preconditioner" : {
-                    "type" : "ic0"
+                    "type" : "inverse-diagonal-operator"
                 }
             },
             "verbosity": 3
