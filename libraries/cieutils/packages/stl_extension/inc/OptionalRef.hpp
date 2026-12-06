@@ -12,6 +12,16 @@
 namespace cie {
 
 
+namespace detail {
+
+/// @brief Throw an exception signaling an invalid access to an OptionalRef.
+/// @details Defined out of line to keep @ref OptionalRef::value small enough
+///          to be inlined into its call sites.
+[[noreturn]] void throwBadOptionalAccess();
+
+} // namespace detail
+
+
 /// @brief An optional, modeling a pointer.
 /// @details @a OptionalRef stores a pointer to the instance it was assigned
 ///          and stores the value indicator in the least significant bit of
@@ -77,12 +87,12 @@ public:
     /// @brief Access the stored reference.
     /// @throws if the optional is uninitialized.
     TElement& value() const {
-        if (!this->has_value()){
-            CIE_THROW(Exception, "Bad optional access")
-        } else {
-            PointerInteger p = mpElement.integer & ~static_cast<PointerInteger>(1);
-            return *reinterpret_cast<TElement*>(p);
+        if (!this->has_value()) [[unlikely]] {
+            detail::throwBadOptionalAccess();
         }
+
+        PointerInteger p = mpElement.integer & ~static_cast<PointerInteger>(1);
+        return *reinterpret_cast<TElement*>(p);
     }
 
     /// @brief Access the stored reference.
