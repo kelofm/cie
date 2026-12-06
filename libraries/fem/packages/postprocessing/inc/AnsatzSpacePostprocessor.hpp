@@ -13,7 +13,9 @@
 
 // --- STL Includes ---
 #include <cstdint>
+#include <optional>
 #include <span>
+#include <string_view>
 
 namespace cie::fem {
 
@@ -30,7 +32,14 @@ class AnsatzSpacePostprocessor {
 
     AnsatzSpacePostprocessor() noexcept;
 
-    AnsatzSpacePostprocessor(Value nanReplacement) noexcept;
+    explicit AnsatzSpacePostprocessor(std::optional<Value> maybeNanReplacement) noexcept;
+
+    /// @brief Throw if any value in @p values is not finite.
+    /// @details Intended to be called once on the input fields before the
+    ///          interpolation loop; the interpolation itself assumes finite
+    ///          inputs.
+    static void validateFinite(std::span<const Value> values,
+                               std::string_view description);
 
     void interpolate(Ref<const TAnsatz> rAnsatzSpace,
                      std::span<const ParametricCoordinate<Value>,
@@ -60,6 +69,7 @@ class AnsatzSpacePostprocessor {
 
     private:
     Value _nanReplacement;
+    bool _replaceNans;
 }; // class AnsatzSpacePostprocessor
 
 } // namespace cie::fem

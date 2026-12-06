@@ -5,8 +5,11 @@
 
 // --- Utility Includes ---
 #include "packages/concurrency/inc/ParallelFor.hpp"
+#include "packages/macros/inc/exceptions.hpp"
 
 // --- STL Includes ---
+#include <cmath>
+#include <format>
 #include <limits>
 #include <type_traits>
 
@@ -14,12 +17,31 @@ namespace cie::fem {
 
 template <maths::Expression TA, unsigned PD>
 AnsatzSpacePostprocessor<TA, PD>::AnsatzSpacePostprocessor() noexcept
-    : AnsatzSpacePostprocessor(std::numeric_limits<Value>::quiet_NaN()) {}
+    : AnsatzSpacePostprocessor(std::nullopt) {}
 
 template <maths::Expression TA, unsigned PD>
 AnsatzSpacePostprocessor<TA, PD>::AnsatzSpacePostprocessor(
-    Value nanReplacement) noexcept
-    : _nanReplacement(nanReplacement) {}
+    std::optional<Value> maybeNanReplacement) noexcept
+    : _nanReplacement(maybeNanReplacement.value_or(Value(0))),
+      _replaceNans(maybeNanReplacement.has_value()) {}
+
+template <maths::Expression TA, unsigned PD>
+void AnsatzSpacePostprocessor<TA, PD>::validateFinite(
+    std::span<const Value> values,
+    std::string_view description) {
+    // Requires IEEE semantics. In particular, do not compile this code with
+    // -ffinite-math-only (part of -ffast-math), which allows the compiler to
+    // optimize finite checks away.
+    for (std::size_t i = 0ul; i < values.size(); ++i) {
+        if (!std::isfinite(values[i])) {
+            CIE_THROW(Exception,
+                      std::format("non-finite value in {} at index {}: {}",
+                                  description,
+                                  i,
+                                  values[i]))
+        }
+    }
+}
 
 template <maths::Expression TA, unsigned PD>
 void AnsatzSpacePostprocessor<TA, PD>::interpolate(
@@ -68,9 +90,9 @@ void AnsatzSpacePostprocessor<TA, PD>::interpolate(
         } // for outputOrder
     } // for iFieldComponent in range(fieldComponentCount)
 
-    if (_nanReplacement != std::numeric_limits<Value>::quiet_NaN())
+    if (_replaceNans)
         for (Ref<Value> rOut : out)
-            if (rOut == std::numeric_limits<Value>::quiet_NaN())
+            if (std::isnan(rOut))
                 rOut = _nanReplacement;
 }
 

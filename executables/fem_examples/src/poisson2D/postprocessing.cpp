@@ -11,6 +11,7 @@
 
 // --- STL Includes ---
 #include <cstdint>
+#include <optional>
 
 namespace cie::fem {
 
@@ -60,6 +61,13 @@ splitFieldComponents(std::span<const Scalar> fieldValues,
     return components;
 }
 
+std::optional<Scalar> parseReplaceNans(
+    Ref<const cie::io::JSONObject> rConfig) {
+    return rConfig.is<std::nullptr_t>()
+        ? std::optional<Scalar>{}
+        : std::optional<Scalar>(rConfig.as<Scalar>());
+}
+
 } // unnamed namespace
 
 void scatter(Ref<cie::io::VTKHDF::Output> rIO,
@@ -71,7 +79,7 @@ void scatter(Ref<cie::io::VTKHDF::Output> rIO,
              Ref<const BVH> rBVH,
              Ref<const Assembler> rAssembler,
              bool writeComponents,
-             Scalar nanReplacement,
+             std::optional<Scalar> maybeNanReplacement,
              Ref<mp::ThreadPoolBase> rThreads) {
     CIE_BEGIN_EXCEPTION_TRACING
     const std::uint8_t fieldComponentCount =
@@ -107,7 +115,7 @@ void scatter(Ref<cie::io::VTKHDF::Output> rIO,
             fieldComponentCount * requestedOrders.size() * pointCount);
 
     // Perform the interpolation.
-    AnsatzSpacePostprocessor<Ansatz> postprocessor(nanReplacement);
+    AnsatzSpacePostprocessor<Ansatz> postprocessor(maybeNanReplacement);
     postprocessor.interpolate(
         Kernel<Dimension, Scalar>::cast<PhysicalCoordinate<Scalar>>(
             coordinates),
@@ -173,6 +181,15 @@ void postprocess(std::span<const Scalar> meshBase,
                  Ref<const cie::io::JSONObject> rConfiguration,
                  Ref<mp::ThreadPoolBase> rThreads) {
     CIE_BEGIN_EXCEPTION_TRACING
+    using Postprocessor = AnsatzSpacePostprocessor<Ansatz>;
+
+    // Validate the input fields once. The interpolation is linear and assumes
+    // finite inputs; if these are finite, the results are expected to be
+    // finite as well.
+    Postprocessor::validateFinite(solution, "state");
+    Postprocessor::validateFinite(load, "load");
+    Postprocessor::validateFinite(rhs, "rhs");
+
     // Compute the residual.
     std::vector<Scalar> residual(rhs.begin(), rhs.end());
     {
@@ -206,6 +223,8 @@ void postprocess(std::span<const Scalar> meshBase,
         cie::io::VTKHDF::Output io;
         const auto discretizationConfig =
             rConfiguration["discretization"]["postprocessing"];
+        const auto maybeDiscretizationReplaceNans =
+            parseReplaceNans(discretizationConfig["replace-nans"]);
 
         // Write the mesh.
         io.writeCells("cells", rMesh.cells());
@@ -322,6 +341,8 @@ void postprocess(std::span<const Scalar> meshBase,
             if (domainConfig["postprocessing"]["residual"].as<bool>())
                 fieldCoefficients.emplace_back("residual", residual);
 
+            const auto maybeReplaceNans = parseReplaceNans(
+                domainConfig["postprocessing"]["replace-nans"]);
             scatter(
                 io,
                 domainName,
@@ -331,11 +352,7 @@ void postprocess(std::span<const Scalar> meshBase,
                 rBVH,
                 rAssembler,
                 domainConfig["postprocessing"]["write-components"].as<bool>(),
-                domainConfig["postprocessing"]["replace-nans"]
-                        .is<std::nullptr_t>()
-                    ? std::numeric_limits<Scalar>::quiet_NaN()
-                    : domainConfig["postprocessing"]["replace-nans"]
-                          .as<double>(),
+                maybeReplaceNans,
                 rThreads);
         } // for rDomain, rTriangles in rMesh.domainTriangles()
 
@@ -364,6 +381,8 @@ void postprocess(std::span<const Scalar> meshBase,
 
             const auto constraintConfig =
                 rConfiguration["dirichlet-1d"]["postprocessing"];
+            const auto maybeReplaceNans =
+                parseReplaceNans(constraintConfig["replace-nans"]);
             std::vector<std::pair<std::string, std::span<const Scalar>>>
                 fieldCoefficients;
             if (constraintConfig["state"].as<bool>())
@@ -380,9 +399,7 @@ void postprocess(std::span<const Scalar> meshBase,
                     rBVH,
                     rAssembler,
                     constraintConfig["write-components"].as<bool>(),
-                    constraintConfig["replace-nans"].is<std::nullptr_t>()
-                        ? std::numeric_limits<Scalar>::quiet_NaN()
-                        : constraintConfig["replace-nans"].as<double>(),
+                    maybeReplaceNans,
                     rThreads);
         }
 
@@ -421,6 +438,9 @@ void postprocess(std::span<const Scalar> meshBase,
                 postprocessDelta[iDimension] =
                     meshLengths[iDimension] /
                     (scatterResolution[iDimension] - 1);
+            Postprocessor::validateFinite(
+                std::span<const Scalar>(postprocessDelta),
+                "postprocess delta");
 
             const std::size_t sampleCount =
                 std::accumulate(scatterResolution.begin(),
@@ -465,9 +485,7 @@ void postprocess(std::span<const Scalar> meshBase,
                     rBVH,
                     rAssembler,
                     discretizationConfig["write-components"].as<bool>(),
-                    discretizationConfig["replace-nans"].is<std::nullptr_t>()
-                        ? std::numeric_limits<Scalar>::quiet_NaN()
-                        : discretizationConfig["replace-nans"].as<double>(),
+                    maybeDiscretizationReplaceNans,
                     rThreads);
         }
     }
