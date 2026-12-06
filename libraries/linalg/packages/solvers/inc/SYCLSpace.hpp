@@ -129,6 +129,17 @@ public:
         ConstVectorView source,
         Value scale) const;
 
+    /** @brief Compute @code target = targetScale * target + sourceScale * source * diagonal @endcode
+     *  @details If @a targetScale is zero, @a target is not read. If @a sourceScale
+     *           is zero, @a source and @a diagonal are not read.
+     */
+    void scaleAdd(
+        VectorView target,
+        Value targetScale,
+        ConstVectorView source,
+        ConstVectorView diagonal,
+        Value sourceScale) const;
+
     void assign(
         VectorView target,
         ConstVectorView source) const;

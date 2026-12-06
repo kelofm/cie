@@ -341,6 +341,57 @@ void SYCLSpace<T>::add(
 
 
 template <class T>
+void SYCLSpace<T>::scaleAdd(
+    VectorView target,
+    Value targetScale,
+    ConstVectorView source,
+    ConstVectorView diagonal,
+    Value sourceScale) const {
+        CIE_CHECK(
+            target.size() == source.size() && target.size() == diagonal.size(),
+            "")
+        if (!target.size()) return;
+
+        CIE_BEGIN_EXCEPTION_TRACING
+            if (targetScale == static_cast<Value>(0)) {
+                if (sourceScale == static_cast<Value>(0)) {
+                    this->fill(target, static_cast<Value>(0));
+                    return;
+                }
+
+                Ptr<T> pTarget = target.get();
+                Ptr<const T> pSource = source.get();
+                Ptr<const T> pDiagonal = diagonal.get();
+                const std::size_t size = target.size();
+                const Value scale = sourceScale;
+                _pQueue->parallel_for(
+                    sycl::range<1>(size),
+                    [pTarget, pSource, pDiagonal, scale] (sycl::item<1> it) -> void {
+                        const std::size_t iComponent = it.get_linear_id();
+                        pTarget[iComponent] =
+                            scale * pSource[iComponent] * pDiagonal[iComponent];
+                    }).wait_and_throw();
+            } else if (sourceScale == static_cast<Value>(0)) {
+                this->scale(target, targetScale);
+            } else {
+                Ptr<T> pTarget = target.get();
+                Ptr<const T> pSource = source.get();
+                Ptr<const T> pDiagonal = diagonal.get();
+                const std::size_t size = target.size();
+                _pQueue->parallel_for(
+                    sycl::range<1>(size),
+                    [pTarget, pSource, pDiagonal, targetScale, sourceScale] (sycl::item<1> it) -> void {
+                        const std::size_t iComponent = it.get_linear_id();
+                        pTarget[iComponent] =
+                            targetScale * pTarget[iComponent]
+                            + sourceScale * pSource[iComponent] * pDiagonal[iComponent];
+                    }).wait_and_throw();
+            }
+        CIE_END_EXCEPTION_TRACING
+}
+
+
+template <class T>
 void SYCLSpace<T>::fill(
     VectorView target,
     Value value) const {

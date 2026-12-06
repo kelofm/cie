@@ -24,13 +24,16 @@ private:
     using Space = DefaultSpace<TValue>;
 
 public:
+    static constexpr Size defaultPartitionsPerThread = 2;
+
     constexpr MaskedCSROperator() noexcept = default;
 
     MaskedCSROperator(
         CSRView<const TMatrixValue,const TIndex> lhs,
         std::span<const TMaskIndex> mask,
         TMaskIndex threshold,
-        OptionalRef<mp::ThreadPoolBase> rMaybeThreads = {});
+        OptionalRef<mp::ThreadPoolBase> rMaybeThreads = {},
+        Size partitionsPerThread = defaultPartitionsPerThread);
 
     /// @copydoc LinearOperator::product
     void product(
@@ -47,6 +50,8 @@ protected:
     TMaskIndex _threshold;
 
     OptionalRef<mp::ThreadPoolBase> _maybeThreads;
+
+    Size _partitionsPerThread = defaultPartitionsPerThread;
 }; // class MaskedCSROperator
 
 

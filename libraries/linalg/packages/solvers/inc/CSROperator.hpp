@@ -21,11 +21,14 @@ private:
     using Space = DefaultSpace<TValue>;
 
 public:
+    static constexpr Size defaultPartitionsPerThread = 2;
+
     constexpr CSROperator() noexcept = default;
 
     CSROperator(
         CSRView<const TMatrixValue,const TIndex> lhs,
-        OptionalRef<mp::ThreadPoolBase> rMaybeThreads = {});
+        OptionalRef<mp::ThreadPoolBase> rMaybeThreads = {},
+        Size partitionsPerThread = defaultPartitionsPerThread);
 
     /// @copydoc LinearOperator::product
     void product(
@@ -38,6 +41,8 @@ protected:
     CSRView<const TMatrixValue,const TIndex> _lhs;
 
     OptionalRef<mp::ThreadPoolBase> _maybeThreads;
+
+    Size _partitionsPerThread = defaultPartitionsPerThread;
 }; // class CSROperator
 
 

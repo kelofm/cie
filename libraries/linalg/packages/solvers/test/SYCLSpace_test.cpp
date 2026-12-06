@@ -11,6 +11,7 @@
 // --- STL Includes ---
 #include <vector>
 #include <numeric>
+#include <limits>
 
 
 namespace cie::linalg {
@@ -45,6 +46,61 @@ CIE_TEST_CASE("SYCLSpace", "[solvers]") {
             CIE_TEST_CHECK(product == Approx(-T(size) * T(size - 1) / T(2)));
         }
     } // innerProduct
+
+    {
+        CIE_TEST_CASE_INIT("scaleAdd")
+        const std::size_t size = 100;
+        std::vector<T> source(size), diagonal(size), initial(size);
+        for (std::size_t i=0; i<size; ++i) {
+            source[i] = T(i) + 1;
+            diagonal[i] = T(2) + T(i) / T(size);
+            initial[i] = T(-3) + T(i) / T(10);
+        }
+
+        auto deviceSource = pSpace->makeVector(size);
+        auto deviceDiagonal = pSpace->makeVector(size);
+        auto deviceTarget = pSpace->makeVector(size);
+        pSpace->assign(deviceSource, source);
+        pSpace->assign(deviceDiagonal, diagonal);
+
+        for (const T targetScale : {T(0), T(1), T(-1), T(2.5)}) {
+            for (const T sourceScale : {T(0), T(1), T(-1), T(2.5)}) {
+                pSpace->assign(deviceTarget, initial);
+                CIE_TEST_REQUIRE_NOTHROW(pSpace->scaleAdd(
+                    deviceTarget,
+                    targetScale,
+                    deviceSource,
+                    deviceDiagonal,
+                    sourceScale));
+
+                std::vector<T> target(size);
+                pSpace->assign(target, deviceTarget);
+                for (std::size_t i=0; i<size; ++i) {
+                    const T expected =
+                        targetScale * initial[i]
+                        + sourceScale * source[i] * diagonal[i];
+                    CIE_TEST_CHECK(target[i] == Approx(expected));
+                }
+            }
+        }
+
+        // The previous target must not be read when the target scale is zero.
+        {
+            std::vector<T> nanTarget(size, std::numeric_limits<T>::quiet_NaN());
+            pSpace->assign(deviceTarget, nanTarget);
+            CIE_TEST_REQUIRE_NOTHROW(pSpace->scaleAdd(
+                deviceTarget,
+                T(0),
+                deviceSource,
+                deviceDiagonal,
+                T(1)));
+
+            std::vector<T> target(size);
+            pSpace->assign(target, deviceTarget);
+            for (std::size_t i=0; i<size; ++i)
+                CIE_TEST_CHECK(target[i] == Approx(source[i] * diagonal[i]));
+        }
+    } // scaleAdd
 
     {
         CIE_TEST_CASE_INIT("assign (from SYCL to SYCL)")

@@ -6,6 +6,7 @@
 #include "packages/concurrency/inc/ParallelFor.hpp"
 
 // --- STL Includes ---
+#include <algorithm>
 #include <format>
 
 
@@ -15,9 +16,11 @@ namespace cie::linalg {
 template <class TI, class TV, class TMV>
 CSROperator<TI,TV,TMV>::CSROperator(
     CSRView<const TMV,const TI> lhs,
-    OptionalRef<mp::ThreadPoolBase> rMaybeThreads)
+    OptionalRef<mp::ThreadPoolBase> rMaybeThreads,
+    Size partitionsPerThread)
         :   _lhs(lhs),
-            _maybeThreads(rMaybeThreads) {
+            _maybeThreads(rMaybeThreads),
+            _partitionsPerThread(partitionsPerThread ? partitionsPerThread : 1) {
     CIE_CHECK(
         0 < _lhs.rowExtents().size(),
         std::format(
@@ -60,11 +63,17 @@ void CSROperator<TI,TV,TMV>::product(
         const TI rowCount = _lhs.rowExtents().size() - 1;
         const auto job = [&kernel, rowCount, this] (const auto& op) -> void {
             if (_maybeThreads.has_value()) {
+                const Size threadCount = std::max<Size>(1, _maybeThreads.value().size());
+                const Size partitionCount = std::max<Size>(
+                    1,
+                    std::min<Size>(
+                        static_cast<Size>(rowCount),
+                        _partitionsPerThread * threadCount));
                 mp::ParallelFor<TI>(_maybeThreads.value())
                     .execute(
                         mp::DynamicIndexPartitionFactory(
                             {0, static_cast<std::size_t>(rowCount), 1},
-                            0x10 * _maybeThreads.value().size()),
+                            partitionCount),
                         [&kernel, &op] (
                             std::size_t iRowBegin,
                             std::size_t iRowEnd) -> void {

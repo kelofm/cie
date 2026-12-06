@@ -32,7 +32,7 @@ public:
 private:
     std::shared_ptr<const TSpace> _pSpace;
 
-    typename TSpace::Vector _buffer, _inverseDiagonal;
+    typename TSpace::Vector _inverseDiagonal;
 }; // class DiagonalOperator
 
 

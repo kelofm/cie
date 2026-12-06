@@ -35,6 +35,12 @@ concept LinalgSpaceLike
         {space.scale(view, constView, typename T::Value())}         -> std::same_as<void>;
         {space.scale(view, typename T::Value())}                    -> std::same_as<void>;
         {space.add(view, constView, typename T::Value())}           -> std::same_as<void>;
+        {space.scaleAdd(
+            view,
+            typename T::Value(),
+            constView,
+            constView,
+            typename T::Value())}                                    -> std::same_as<void>;
         {space.assign(view, constView)}                             -> std::same_as<void>;
         {space.assign(view, std::span<const typename T::Value>())}  -> std::same_as<void>;
         {space.fill(view, typename T::Value())}                     -> std::same_as<void>;
