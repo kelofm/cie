@@ -5,6 +5,7 @@
 
 // --- FEM Includes ---
 #include "packages/maths/inc/LegendrePolynomial.hpp"
+#include "packages/maths/inc/scaleBasis.hpp"
 #include "packages/maths/inc/LagrangePolynomial.hpp"
 #include "packages/numeric/inc/GaussLegendreQuadrature.hpp"
 #include "packages/numeric/inc/QuadraturePointFactory.hpp"
@@ -79,21 +80,24 @@ Mesh::Mesh(RightRef<Ansatz> rAnsatzSpace,
     OuterProductQuadraturePointFactory<Dimension, Scalar, Scalar> generator;
 
     CIE_BEGIN_EXCEPTION_TRACING
-    const std::size_t integrationOrder =
-        rConfiguration["integration"]["template"]["order"].as<std::size_t>();
-    _treeDepthRange.front() =
-        rConfiguration["integration"]["min-tree-depth"].as<std::size_t>();
-    _treeDepthRange.back() =
-        rConfiguration["integration"]["max-tree-depth"].as<std::size_t>();
+        const std::size_t integrationOrder =
+            rConfiguration["integration"]["template"]["order"]
+                .as<std::size_t>();
+        _treeDepthRange.front() =
+            rConfiguration["integration"]["min-tree-depth"].as<std::size_t>();
+        _treeDepthRange.back() =
+            rConfiguration["integration"]["max-tree-depth"].as<std::size_t>();
 
-    GaussLegendreQuadrature<Scalar> quadrature(integrationOrder);
-    basePoints.reserve(quadrature.numberOfNodes());
-    for (std::size_t iNode = 0ul; iNode < quadrature.numberOfNodes(); ++iNode) {
-        basePoints.emplace_back(quadrature.nodes()[iNode],
-                                quadrature.weights()[iNode]);
-    }
-    generator = OuterProductQuadraturePointFactory<Dimension, Scalar, Scalar>(
-        basePoints);
+        GaussLegendreQuadrature<Scalar> quadrature(integrationOrder);
+        basePoints.reserve(quadrature.numberOfNodes());
+        for (std::size_t iNode = 0ul; iNode < quadrature.numberOfNodes();
+             ++iNode) {
+            basePoints.emplace_back(quadrature.nodes()[iNode],
+                                    quadrature.weights()[iNode]);
+        }
+        generator =
+            OuterProductQuadraturePointFactory<Dimension, Scalar, Scalar>(
+                basePoints);
     CIE_END_EXCEPTION_TRACING
 
     // Generate nD quadrature points.
@@ -182,30 +186,30 @@ void Mesh::subdomain(std::span<const Scalar> points,
                      std::span<DomainData> subdomains) const {
     CIE_CHECK(Dimension * subdomains.size() == points.size(), "")
     CIE_BEGIN_EXCEPTION_TRACING
-    std::vector<std::size_t> selectedPriority(
-        subdomains.size(), std::numeric_limits<std::size_t>::max());
-    std::fill(subdomains.begin(), subdomains.end(), DomainData(0));
-    [[maybe_unused]] const auto queryStatistics =
-        _domainTriangleIndex.visitPointBatch(
-            points,
-            [this, points, &selectedPriority, subdomains](
-                std::size_t iPoint, std::size_t triangleIndex) {
-                const DomainTriangle& triangle =
-                    _domainTrianglePrimitives[triangleIndex];
-                if (triangle.priority >= selectedPriority[iPoint])
-                    return true;
+        std::vector<std::size_t> selectedPriority(
+            subdomains.size(), std::numeric_limits<std::size_t>::max());
+        std::fill(subdomains.begin(), subdomains.end(), DomainData(0));
+        [[maybe_unused]] const auto queryStatistics =
+            _domainTriangleIndex.visitPointBatch(
+                points,
+                [this, points, &selectedPriority, subdomains](
+                    std::size_t iPoint, std::size_t triangleIndex) {
+                    const DomainTriangle& triangle =
+                        _domainTrianglePrimitives[triangleIndex];
+                    if (triangle.priority >= selectedPriority[iPoint])
+                        return true;
 
-                const std::span<const Scalar, Dimension> point(
-                    points.data() + iPoint * Dimension, Dimension);
-                if (!impl::isInTriangle(point, triangle.vertices))
-                    return true;
+                    const std::span<const Scalar, Dimension> point(
+                        points.data() + iPoint * Dimension, Dimension);
+                    if (!impl::isInTriangle(point, triangle.vertices))
+                        return true;
 
-                selectedPriority[iPoint] = triangle.priority;
-                subdomains[iPoint] = triangle.domain;
-                if (triangle.priority == 0)
-                    return false;
-                return true;
-            });
+                    selectedPriority[iPoint] = triangle.priority;
+                    subdomains[iPoint] = triangle.domain;
+                    if (triangle.priority == 0)
+                        return false;
+                    return true;
+                });
     CIE_END_EXCEPTION_TRACING
 }
 
@@ -334,49 +338,52 @@ void parseGeometricDiscretization(
     std::span<Scalar, Dimension> meshLengths,
     std::span<std::size_t, Dimension> meshResolution) {
     CIE_BEGIN_EXCEPTION_TRACING
-    const std::string discretizationType =
-        rConfiguration["type"].as<std::string>();
+        const std::string discretizationType =
+            rConfiguration["type"].as<std::string>();
 
-    // The configuration defines a uniform cartesian grid.
-    if (discretizationType == "uniform-cartesian-grid") {
-        const Scalar meshLength =
-            *std::max_element(bboxLengths.begin(), bboxLengths.end());
-        std::fill(meshLengths.begin(), meshLengths.end(), meshLength);
-        std::copy(bboxBase.begin(), bboxBase.end(), meshBase.begin());
-
-        meshResolution.front() = rConfiguration["resolution"].as<std::size_t>();
-        meshResolution.back() = rConfiguration["resolution"].as<std::size_t>();
-    } // if discretizationType == "uniform-cartesian-grid"
-
-    // The configuration defines a cartesian grid with potentially
-    // different number of cells in each coordinate direction.
-    else if (discretizationType == "cartesian-grid-2d") {
-        const auto rangeConfiguration = rConfiguration["range"];
-        if (rangeConfiguration.is<std::nullptr_t>()) {
-            std::copy(
-                bboxLengths.begin(), bboxLengths.end(), meshLengths.begin());
+        // The configuration defines a uniform cartesian grid.
+        if (discretizationType == "uniform-cartesian-grid") {
+            const Scalar meshLength =
+                *std::max_element(bboxLengths.begin(), bboxLengths.end());
+            std::fill(meshLengths.begin(), meshLengths.end(), meshLength);
             std::copy(bboxBase.begin(), bboxBase.end(), meshBase.begin());
-        } /*adaptive range*/ else {
-            for (unsigned iDimension = 0u; iDimension < Dimension;
-                 ++iDimension) {
-                meshBase[iDimension] =
-                    rangeConfiguration[0][iDimension].as<double>();
-                meshLengths[iDimension] =
-                    rangeConfiguration[1][iDimension].as<double>() -
-                    meshBase[iDimension];
+
+            meshResolution.front() =
+                rConfiguration["resolution"].as<std::size_t>();
+            meshResolution.back() =
+                rConfiguration["resolution"].as<std::size_t>();
+        } // if discretizationType == "uniform-cartesian-grid"
+
+        // The configuration defines a cartesian grid with potentially
+        // different number of cells in each coordinate direction.
+        else if (discretizationType == "cartesian-grid-2d") {
+            const auto rangeConfiguration = rConfiguration["range"];
+            if (rangeConfiguration.is<std::nullptr_t>()) {
+                std::copy(bboxLengths.begin(),
+                          bboxLengths.end(),
+                          meshLengths.begin());
+                std::copy(bboxBase.begin(), bboxBase.end(), meshBase.begin());
+            } /*adaptive range*/ else {
+                for (unsigned iDimension = 0u; iDimension < Dimension;
+                     ++iDimension) {
+                    meshBase[iDimension] =
+                        rangeConfiguration[0][iDimension].as<double>();
+                    meshLengths[iDimension] =
+                        rangeConfiguration[1][iDimension].as<double>() -
+                        meshBase[iDimension];
+                }
             }
-        }
 
-        for (unsigned iDimension = 0u; iDimension < Dimension; ++iDimension)
-            meshResolution[iDimension] =
-                rConfiguration["resolution"][iDimension].as<std::size_t>();
-    } // if discretizationType == "cartesian-grid-2d"
+            for (unsigned iDimension = 0u; iDimension < Dimension; ++iDimension)
+                meshResolution[iDimension] =
+                    rConfiguration["resolution"][iDimension].as<std::size_t>();
+        } // if discretizationType == "cartesian-grid-2d"
 
-    else
-        CIE_THROW(
-            Exception,
-            std::format("unsupported geometric discretization type \"{}\"",
-                        discretizationType))
+        else
+            CIE_THROW(
+                Exception,
+                std::format("unsupported geometric discretization type \"{}\"",
+                            discretizationType))
     CIE_END_EXCEPTION_TRACING
 }
 
@@ -485,12 +492,21 @@ void generateMesh(
                     0.0);
             }
 
-            std::cout << "basis " << iBasis << " [";
-            for (auto c : polynomialCoefficients)
-                std::cout << c << ",";
-            std::cout << "],\n";
             basisFunctions.emplace_back(std::move(polynomialCoefficients));
         } // for iBasis in range(polynomialOrder + 1)
+
+        if (basisType == BasisType::IntegratedLegendre) {
+            maths::scaleBasis(std::span<Basis>(basisFunctions),
+                              maths::BasisNormalization::H1Seminorm);
+        }
+
+        for (std::size_t iBasis = 0ul; iBasis < basisFunctions.size();
+             ++iBasis) {
+            std::cout << "basis " << iBasis << " [";
+            for (const auto coefficient : basisFunctions[iBasis].coefficients())
+                std::cout << coefficient << ",";
+            std::cout << "],\n";
+        }
 
         // Construct the derivatives of all basis functions.
         for (unsigned iBasis = 0u; iBasis < basisCount; ++iBasis) {
