@@ -3,14 +3,17 @@
 
 // --- Linalg Includes ---
 #include "packages/solvers/inc/DefaultSpace.hpp"
-#include "packages/solvers/inc/IterativeILU0Operator.hpp"
+#include "packages/solvers/inc/ILU0Operator.hpp"
+#ifdef CIE_ENABLE_SYCL
+    #include "packages/solvers/inc/SYCLILU0Operator.hpp"
+#endif
 
 // --- STL Includes ---
 #include <vector>
 
 namespace cie::linalg {
 
-CIE_TEST_CASE("Iterative ILU(0) preconditioner", "[solvers]") {
+CIE_TEST_CASE("ILU(0) preconditioner", "[solvers]") {
     using T = double;
     using I = int;
 
@@ -26,8 +29,8 @@ CIE_TEST_CASE("Iterative ILU(0) preconditioner", "[solvers]") {
     auto pSpace = std::make_shared<DefaultSpace<T>>();
 
     for (const bool diagonalScaling : {false, true}) {
-        IterativeILU0Operator<DefaultSpace<T>, I> preconditioner(
-            matrix, pSpace, 100ul, diagonalScaling);
+        ILU0Operator<DefaultSpace<T>, I> preconditioner(
+            matrix, pSpace, 100ul, diagonalScaling, 8ul, T(1));
 
         const std::vector<T> rhs{1, 2, 3};
         std::vector<T> result(3);
@@ -43,7 +46,7 @@ CIE_TEST_CASE("Iterative ILU(0) preconditioner", "[solvers]") {
     }
 }
 
-CIE_TEST_CASE("Iterative ILU(0) scaling", "[solvers]") {
+CIE_TEST_CASE("ILU(0) scaling", "[solvers]") {
     using T = double;
     using I = int;
 
@@ -56,8 +59,8 @@ CIE_TEST_CASE("Iterative ILU(0) scaling", "[solvers]") {
                                            std::span<const T>(entries));
 
     auto pSpace = std::make_shared<DefaultSpace<T>>();
-    IterativeILU0Operator<DefaultSpace<T>, I> preconditioner(
-        matrix, pSpace, 100ul, true);
+    ILU0Operator<DefaultSpace<T>, I> preconditioner(
+        matrix, pSpace, 100ul, true, 8ul, T(1));
 
     const std::vector<T> rhs{1, 2, 3};
     std::vector<T> result{10, 20, 30};
@@ -74,7 +77,7 @@ CIE_TEST_CASE("Iterative ILU(0) scaling", "[solvers]") {
 
 #ifdef CIE_ENABLE_SYCL
 
-CIE_TEST_CASE("Iterative ILU(0) preconditioner (SYCL)", "[solvers]") {
+CIE_TEST_CASE("ILU(0) preconditioner (SYCL)", "[solvers]") {
     using T = double;
     using I = int;
 
@@ -99,7 +102,7 @@ CIE_TEST_CASE("Iterative ILU(0) preconditioner (SYCL)", "[solvers]") {
         {deviceColumnIndices.get(), deviceColumnIndices.size()},
         {deviceEntries.get(), deviceEntries.size()});
 
-    IterativeILU0Operator<SYCLSpace<T>, I> preconditioner(
+    SYCLILU0Operator<SYCLSpace<T>, I> preconditioner(
         matrix, pScalarSpace, 100ul, true);
 
     const std::vector<T> rhs{1, 2, 3};

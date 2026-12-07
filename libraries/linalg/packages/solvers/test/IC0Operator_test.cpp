@@ -3,7 +3,10 @@
 
 // --- Linalg Includes ---
 #include "packages/solvers/inc/DefaultSpace.hpp"
-#include "packages/solvers/inc/IterativeIC0Operator.hpp"
+#include "packages/solvers/inc/IC0Operator.hpp"
+#ifdef CIE_ENABLE_SYCL
+    #include "packages/solvers/inc/SYCLIC0Operator.hpp"
+#endif
 
 // --- STL Includes ---
 #include <cmath>
@@ -13,7 +16,7 @@
 
 namespace cie::linalg {
 
-CIE_TEST_CASE("Iterative IC(0) preconditioner", "[solvers]") {
+CIE_TEST_CASE("IC(0) preconditioner", "[solvers]") {
     using T = double;
     using I = int;
 
@@ -29,8 +32,8 @@ CIE_TEST_CASE("Iterative IC(0) preconditioner", "[solvers]") {
     auto pSpace = std::make_shared<DefaultSpace<T>>();
 
     for (const bool diagonalScaling : {false, true}) {
-        IterativeIC0Operator<DefaultSpace<T>, I> preconditioner(
-            matrix, pSpace, 1ul, diagonalScaling);
+        IC0Operator<DefaultSpace<T>, I> preconditioner(
+            matrix, pSpace, 1ul, diagonalScaling, std::nullopt, 8ul, T(1));
 
         const std::vector<T> rhs{1, 2, 3};
         std::vector<T> result(3);
@@ -46,7 +49,7 @@ CIE_TEST_CASE("Iterative IC(0) preconditioner", "[solvers]") {
     }
 }
 
-CIE_TEST_CASE("Iterative IC(0) is SPD", "[solvers]") {
+CIE_TEST_CASE("IC(0) is SPD", "[solvers]") {
     using T = double;
     using I = int;
 
@@ -59,8 +62,8 @@ CIE_TEST_CASE("Iterative IC(0) is SPD", "[solvers]") {
                                            std::span<const T>(entries));
 
     auto pSpace = std::make_shared<DefaultSpace<T>>();
-    IterativeIC0Operator<DefaultSpace<T>, I> preconditioner(
-        matrix, pSpace, 1ul, true);
+    IC0Operator<DefaultSpace<T>, I> preconditioner(
+        matrix, pSpace, 1ul, true, std::nullopt, 8ul, T(1));
 
     const std::vector<T> residual{1, -2, 3};
     std::vector<T> preconditioned(3);
@@ -72,7 +75,7 @@ CIE_TEST_CASE("Iterative IC(0) is SPD", "[solvers]") {
     CIE_TEST_CHECK(0 < innerProduct);
 }
 
-CIE_TEST_CASE("Iterative IC(0) automatic diagonal shift", "[solvers]") {
+CIE_TEST_CASE("IC(0) automatic diagonal shift", "[solvers]") {
     using T = double;
     using I = int;
 
@@ -92,10 +95,10 @@ CIE_TEST_CASE("Iterative IC(0) automatic diagonal shift", "[solvers]") {
                                            std::span<const T>(entries));
 
     auto pSpace = std::make_shared<DefaultSpace<T>>();
-    std::optional<IterativeIC0Operator<DefaultSpace<T>, I>> maybePreconditioner;
+    std::optional<IC0Operator<DefaultSpace<T>, I>> maybePreconditioner;
 
-    CIE_TEST_REQUIRE_NOTHROW(
-        maybePreconditioner.emplace(matrix, pSpace, 1ul, true));
+    CIE_TEST_REQUIRE_NOTHROW(maybePreconditioner.emplace(
+        matrix, pSpace, 1ul, true, std::nullopt, 8ul, T(1)));
     auto& rPreconditioner = maybePreconditioner.value();
 
     const std::vector<T> residual{1, -1, 1};
@@ -113,7 +116,7 @@ CIE_TEST_CASE("Iterative IC(0) automatic diagonal shift", "[solvers]") {
 
 #ifdef CIE_ENABLE_SYCL
 
-CIE_TEST_CASE("Iterative IC(0) preconditioner (SYCL)", "[solvers]") {
+CIE_TEST_CASE("IC(0) preconditioner (SYCL)", "[solvers]") {
     using T = double;
     using I = int;
 
@@ -138,7 +141,7 @@ CIE_TEST_CASE("Iterative IC(0) preconditioner (SYCL)", "[solvers]") {
         {deviceColumnIndices.get(), deviceColumnIndices.size()},
         {deviceEntries.get(), deviceEntries.size()});
 
-    IterativeIC0Operator<SYCLSpace<T>, I> preconditioner(
+    SYCLIC0Operator<SYCLSpace<T>, I> preconditioner(
         matrix, pScalarSpace, 1ul, true, std::nullopt, 32ul, T(1));
 
     const std::vector<T> rhs{1, 2, 3};

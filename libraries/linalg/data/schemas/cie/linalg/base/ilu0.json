@@ -13,6 +13,19 @@
             "type" : "boolean",
             "default" : true,
             "description" : "Symmetrically scale the matrix to a unit diagonal before factorizing it."
+        },
+        "inverse-terms" : {
+            "type" : "integer",
+            "minimum" : 1,
+            "default" : 4,
+            "description" : "Number of terms in the truncated Neumann series used to approximate the inverse factors."
+        },
+        "inverse-relaxation" : {
+            "type" : "number",
+            "exclusiveMinimum" : 0,
+            "maximum" : 1,
+            "default" : 0.5,
+            "description" : "Relaxation factor for the truncated Neumann series. Smaller values are more stable but need more terms."
         }
     }
 }
