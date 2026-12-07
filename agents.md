@@ -119,6 +119,8 @@ All executables get build into `build/bin`.
 
 The repository has `clang-tidy` and `clang-format` configurations. Use them.
 
+Avoid duplicate code. Reuse available functionality whenever practical. Design new abstractions to be reusable. Respect existing style and conventions.
+
 Where possible, use non-owning ranges (like `std::span`) in function arguments instead of expecting memory managing objects (such as `std::vector`). Since this project is a single-source implementation using `SYCL`, low-level functions should be written in device code compatible fashion when possible, to enable their use in device kernels. This primarily means no memory allocations or exceptions. Of course code that is not meant to ever be executed on a device need not conform to these requirements.
 
 # Important Constraints
