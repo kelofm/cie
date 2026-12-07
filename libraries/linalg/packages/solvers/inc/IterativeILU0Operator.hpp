@@ -41,12 +41,12 @@ template <LinalgSpaceLike TSpace,
           class TIndex,
           class TMatrixValue = typename TSpace::Value>
 class IterativeILU0Operator : public LinearOperator<TSpace> {
-    private:
+private:
     using Space = TSpace;
 
-    using AuxiliarySpace = typename detail::RebindSpace<TSpace, TIndex>::Type;
+    using IndexSpace = typename TSpace::template Rebind<TIndex>;
 
-    public:
+public:
     using Value = typename Space::Value;
 
     using Index = TIndex;
@@ -64,7 +64,7 @@ class IterativeILU0Operator : public LinearOperator<TSpace> {
                  typename Space::Value outScale,
                  typename Space::VectorView out) override;
 
-    private:
+private:
     void sweepCPU();
 
     void sweepSYCL();
@@ -85,7 +85,7 @@ class IterativeILU0Operator : public LinearOperator<TSpace> {
 
     std::size_t _sweeps;
 
-    AuxiliarySpace _auxiliarySpace;
+    std::shared_ptr<IndexSpace> _pIndexSpace;
 
     /// @brief Factorization entries on the sparsity pattern of the input matrix.
     typename Space::Vector _entries;
@@ -103,22 +103,22 @@ class IterativeILU0Operator : public LinearOperator<TSpace> {
     typename Space::Vector _work, _work2;
 
     /// @brief Entry index of the diagonal in each row.
-    typename AuxiliarySpace::Vector _rowDiagonalIndices;
+    typename IndexSpace::Vector _rowDiagonalIndices;
 
     /// @brief Entry index of the diagonal in the column of each entry.
-    typename AuxiliarySpace::Vector _entryDiagonalIndices;
+    typename IndexSpace::Vector _entryDiagonalIndices;
 
     /// @brief Row of each entry.
-    typename AuxiliarySpace::Vector _entryRows;
+    typename IndexSpace::Vector _entryRows;
 
     /// @brief CSR-like offsets into the interaction index arrays.
-    typename AuxiliarySpace::Vector _interactionOffsets;
+    typename IndexSpace::Vector _interactionOffsets;
 
     /// @brief Entry indices of the left factors in the bilinear terms.
-    typename AuxiliarySpace::Vector _interactionLowerIndices;
+    typename IndexSpace::Vector _interactionLowerIndices;
 
     /// @brief Entry indices of the right factors in the bilinear terms.
-    typename AuxiliarySpace::Vector _interactionUpperIndices;
+    typename IndexSpace::Vector _interactionUpperIndices;
 }; // class IterativeILU0Operator
 
 template <class TValue, class TIndex, class TMatrixValue = TValue>

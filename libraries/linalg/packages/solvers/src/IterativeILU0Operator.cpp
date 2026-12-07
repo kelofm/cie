@@ -27,7 +27,7 @@ IterativeILU0Operator<TS, TI, TMV>::IterativeILU0Operator(
     : _lhs(lhs)
     , _pSpace(pSpace)
     , _sweeps(sweeps)
-    , _auxiliarySpace(detail::RebindSpace<TS, TI>::make(pSpace))
+    , _pIndexSpace(pSpace->template rebind<TI>())
     , _entries()
     , _buffer()
     , _scaledEntries()
@@ -41,142 +41,135 @@ IterativeILU0Operator<TS, TI, TMV>::IterativeILU0Operator(
     , _interactionLowerIndices()
     , _interactionUpperIndices() {
     CIE_BEGIN_EXCEPTION_TRACING
-    CIE_CHECK_POINTER(_pSpace)
+        CIE_CHECK_POINTER(_pSpace)
 
 #ifdef CIE_ENABLE_SYCL
-    if constexpr (detail::IsSYCLSpace<TS>::value)
-        checkAccessibleFromDevice(lhs, *_pSpace->getQueue());
+        if constexpr (detail::IsSYCLSpace<TS>::value)
+            checkAccessibleFromDevice(lhs, *_pSpace->getQueue());
 #endif
 
-    auto matrixValueSpace = detail::RebindSpace<TS, TMV>::make(_pSpace);
+        auto pMatrixValueSpace = _pSpace->template rebind<TMV>();
 
-    std::vector<TI> rowExtents(_lhs.rowExtents().size());
-    _auxiliarySpace.assign(rowExtents, _auxiliarySpace.view(_lhs.rowExtents()));
-    std::vector<TI> columnIndices(_lhs.columnIndices().size());
-    _auxiliarySpace.assign(columnIndices,
-                           _auxiliarySpace.view(_lhs.columnIndices()));
-    std::vector<TMV> entries(_lhs.entries().size());
-    matrixValueSpace.assign(entries, matrixValueSpace.view(_lhs.entries()));
+        std::vector<TI> rowExtents(_lhs.rowExtents().size());
+        _pIndexSpace->assign(rowExtents, _pIndexSpace->view(_lhs.rowExtents()));
+        std::vector<TI> columnIndices(_lhs.columnIndices().size());
+        _pIndexSpace->assign(columnIndices,
+                             _pIndexSpace->view(_lhs.columnIndices()));
+        std::vector<TMV> entries(_lhs.entries().size());
+        pMatrixValueSpace->assign(entries,
+                                  pMatrixValueSpace->view(_lhs.entries()));
 
-    auto data = detail::buildFactorizationData<TI, Value, TMV>(
-        _lhs.columnCount(),
-        std::span<const TI>(rowExtents),
-        std::span<const TI>(columnIndices),
-        std::span<const TMV>(entries),
-        diagonalScaling);
+        auto data = detail::buildFactorizationData<TI, Value, TMV>(
+            _lhs.columnCount(),
+            std::span<const TI>(rowExtents),
+            std::span<const TI>(columnIndices),
+            std::span<const TMV>(entries),
+            diagonalScaling);
 
-    const std::size_t rowCount = static_cast<std::size_t>(_lhs.rowCount());
-    const std::size_t entryCount = _lhs.entries().size();
-    const TI rowCountIndex = static_cast<TI>(rowCount);
-    const TI entryCountIndex = static_cast<TI>(entryCount);
-    const TI invalid = std::numeric_limits<TI>::max();
+        const std::size_t rowCount = static_cast<std::size_t>(_lhs.rowCount());
+        const std::size_t entryCount = _lhs.entries().size();
+        const TI rowCountIndex = static_cast<TI>(rowCount);
+        const TI entryCountIndex = static_cast<TI>(entryCount);
+        const TI invalid = std::numeric_limits<TI>::max();
 
-    std::vector<TI> entryDiagonalIndices(entryCount);
-    for (TI iEntry = 0; iEntry < entryCountIndex; ++iEntry)
-        entryDiagonalIndices[iEntry] =
-            data.rowDiagonalIndices[columnIndices[iEntry]];
+        std::vector<TI> entryDiagonalIndices(entryCount);
+        for (TI iEntry = 0; iEntry < entryCountIndex; ++iEntry)
+            entryDiagonalIndices[iEntry] =
+                data.rowDiagonalIndices[columnIndices[iEntry]];
 
-    // Collect all products that contribute to entries in the sparsity pattern.
-    // A pair (e_ik,e_kj) contributes to e_ij if both entries exist and
-    // the update formula for e_ij includes k in its sum.
-    std::vector<std::vector<std::pair<TI, TI>>> interactions(entryCount);
-    for (TI iRow = 0; iRow < rowCountIndex; ++iRow) {
-        for (TI iLowerEntry = rowExtents[iRow];
-             iLowerEntry < rowExtents[iRow + 1];
-             ++iLowerEntry) {
-            const TI k = columnIndices[iLowerEntry];
-            if (iRow <= k)
-                continue; // L entries are strictly lower.
+        // Collect all products that contribute to entries in the sparsity pattern.
+        // A pair (e_ik,e_kj) contributes to e_ij if both entries exist and
+        // the update formula for e_ij includes k in its sum.
+        std::vector<std::vector<std::pair<TI, TI>>> interactions(entryCount);
+        for (TI iRow = 0; iRow < rowCountIndex; ++iRow) {
+            for (TI iLowerEntry = rowExtents[iRow];
+                 iLowerEntry < rowExtents[iRow + 1];
+                 ++iLowerEntry) {
+                const TI k = columnIndices[iLowerEntry];
+                if (iRow <= k)
+                    continue; // L entries are strictly lower.
 
-            for (TI iUpperEntry = rowExtents[k];
-                 iUpperEntry < rowExtents[k + 1];
-                 ++iUpperEntry) {
-                const TI j = columnIndices[iUpperEntry];
-                if (j < k)
-                    continue; // U entries are upper triangular (including the diagonal).
+                for (TI iUpperEntry = rowExtents[k];
+                     iUpperEntry < rowExtents[k + 1];
+                     ++iUpperEntry) {
+                    const TI j = columnIndices[iUpperEntry];
+                    if (j < k)
+                        continue; // U entries are upper triangular (including the diagonal).
 
-                const TI iTargetEntry =
-                    detail::findEntry(std::span<const TI>(rowExtents),
-                                      std::span<const TI>(columnIndices),
-                                      iRow,
-                                      j);
-                if (iTargetEntry == invalid)
-                    continue;
+                    const TI iTargetEntry =
+                        detail::findEntry(std::span<const TI>(rowExtents),
+                                          std::span<const TI>(columnIndices),
+                                          iRow,
+                                          j);
+                    if (iTargetEntry == invalid)
+                        continue;
 
-                // For an L entry (i > j), the sum only runs up to j - 1.
-                if (j < iRow && j <= k)
-                    continue;
+                    // For an L entry (i > j), the sum only runs up to j - 1.
+                    if (j < iRow && j <= k)
+                        continue;
 
-                interactions[iTargetEntry].emplace_back(iLowerEntry,
-                                                        iUpperEntry);
-            } // for iUpperEntry in row k
-        } // for iLowerEntry in row iRow
-    } // for iRow in range(rowCount)
+                    interactions[iTargetEntry].emplace_back(iLowerEntry,
+                                                            iUpperEntry);
+                } // for iUpperEntry in row k
+            } // for iLowerEntry in row iRow
+        } // for iRow in range(rowCount)
 
-    std::vector<TI> interactionOffsets(entryCount + 1ul);
-    interactionOffsets[0] = static_cast<TI>(0);
-    for (TI iEntry = 0; iEntry < entryCountIndex; ++iEntry)
-        interactionOffsets[iEntry + 1] =
-            interactionOffsets[iEntry] +
-            static_cast<TI>(interactions[iEntry].size());
+        std::vector<TI> interactionOffsets(entryCount + 1ul);
+        interactionOffsets[0] = static_cast<TI>(0);
+        for (TI iEntry = 0; iEntry < entryCountIndex; ++iEntry)
+            interactionOffsets[iEntry + 1] =
+                interactionOffsets[iEntry] +
+                static_cast<TI>(interactions[iEntry].size());
 
-    const TI interactionCount = interactionOffsets.back();
-    std::vector<TI> interactionLowerIndices;
-    std::vector<TI> interactionUpperIndices;
-    interactionLowerIndices.reserve(interactionCount);
-    interactionUpperIndices.reserve(interactionCount);
-    for (const auto& rInteractions : interactions) {
-        for (const auto& rInteraction : rInteractions) {
-            interactionLowerIndices.push_back(rInteraction.first);
-            interactionUpperIndices.push_back(rInteraction.second);
+        const TI interactionCount = interactionOffsets.back();
+        std::vector<TI> interactionLowerIndices;
+        std::vector<TI> interactionUpperIndices;
+        interactionLowerIndices.reserve(interactionCount);
+        interactionUpperIndices.reserve(interactionCount);
+        for (const auto& rInteractions : interactions) {
+            for (const auto& rInteraction : rInteractions) {
+                interactionLowerIndices.push_back(rInteraction.first);
+                interactionUpperIndices.push_back(rInteraction.second);
+            }
+        } // for rInteractions in interactions
+
+        _entries = _pSpace->makeVector(entryCount);
+        _buffer = _pSpace->makeVector(entryCount);
+        _scaledEntries = _pSpace->makeVector(entryCount);
+        _scaling = _pSpace->makeVector(rowCount);
+        _work = _pSpace->makeVector(rowCount);
+        _work2 = _pSpace->makeVector(rowCount);
+
+        _rowDiagonalIndices = _pIndexSpace->makeVector(rowCount);
+        _entryDiagonalIndices = _pIndexSpace->makeVector(entryCount);
+        _entryRows = _pIndexSpace->makeVector(entryCount);
+        _interactionOffsets = _pIndexSpace->makeVector(entryCount + 1ul);
+        _interactionLowerIndices =
+            _pIndexSpace->makeVector(interactionLowerIndices.size());
+        _interactionUpperIndices =
+            _pIndexSpace->makeVector(interactionUpperIndices.size());
+
+        _pSpace->assign(_entries, std::span<const Value>(data.scaledEntries));
+        _pSpace->assign(_scaledEntries,
+                        std::span<const Value>(data.scaledEntries));
+        _pSpace->assign(_scaling, std::span<const Value>(data.scaling));
+        _pIndexSpace->assign(_rowDiagonalIndices,
+                             std::span<const TI>(data.rowDiagonalIndices));
+        _pIndexSpace->assign(_entryDiagonalIndices,
+                             std::span<const TI>(entryDiagonalIndices));
+        _pIndexSpace->assign(_entryRows, std::span<const TI>(data.entryRows));
+        _pIndexSpace->assign(_interactionOffsets,
+                             std::span<const TI>(interactionOffsets));
+        _pIndexSpace->assign(_interactionLowerIndices,
+                             std::span<const TI>(interactionLowerIndices));
+        _pIndexSpace->assign(_interactionUpperIndices,
+                             std::span<const TI>(interactionUpperIndices));
+
+        if constexpr (detail::IsSYCLSpace<TS>::value) {
+            this->sweepSYCL();
+        } else {
+            this->sweepCPU();
         }
-    } // for rInteractions in interactions
-
-    _entries = _pSpace->makeVector(entryCount);
-    _buffer = _pSpace->makeVector(entryCount);
-    _scaledEntries = _pSpace->makeVector(entryCount);
-    _scaling = _pSpace->makeVector(rowCount);
-    _work = _pSpace->makeVector(rowCount);
-    _work2 = _pSpace->makeVector(rowCount);
-
-    _rowDiagonalIndices = _auxiliarySpace.makeVector(rowCount);
-    _entryDiagonalIndices = _auxiliarySpace.makeVector(entryCount);
-    _entryRows = _auxiliarySpace.makeVector(entryCount);
-    _interactionOffsets = _auxiliarySpace.makeVector(entryCount + 1ul);
-    _interactionLowerIndices =
-        _auxiliarySpace.makeVector(interactionLowerIndices.size());
-    _interactionUpperIndices =
-        _auxiliarySpace.makeVector(interactionUpperIndices.size());
-
-    detail::assignToVector(
-        *_pSpace, _entries, std::span<const Value>(data.scaledEntries));
-    detail::assignToVector(
-        *_pSpace, _scaledEntries, std::span<const Value>(data.scaledEntries));
-    detail::assignToVector(
-        *_pSpace, _scaling, std::span<const Value>(data.scaling));
-    detail::assignToVector(_auxiliarySpace,
-                           _rowDiagonalIndices,
-                           std::span<const TI>(data.rowDiagonalIndices));
-    detail::assignToVector(_auxiliarySpace,
-                           _entryDiagonalIndices,
-                           std::span<const TI>(entryDiagonalIndices));
-    detail::assignToVector(
-        _auxiliarySpace, _entryRows, std::span<const TI>(data.entryRows));
-    detail::assignToVector(_auxiliarySpace,
-                           _interactionOffsets,
-                           std::span<const TI>(interactionOffsets));
-    detail::assignToVector(_auxiliarySpace,
-                           _interactionLowerIndices,
-                           std::span<const TI>(interactionLowerIndices));
-    detail::assignToVector(_auxiliarySpace,
-                           _interactionUpperIndices,
-                           std::span<const TI>(interactionUpperIndices));
-
-    if constexpr (detail::IsSYCLSpace<TS>::value) {
-        this->sweepSYCL();
-    } else {
-        this->sweepCPU();
-    }
     CIE_END_EXCEPTION_TRACING
 }
 
@@ -406,11 +399,11 @@ void IterativeILU0Operator<TS, TI, TMV>::product(
                     out.size()))
 
     CIE_BEGIN_EXCEPTION_TRACING
-    if constexpr (detail::IsSYCLSpace<TS>::value) {
-        this->productSYCL(inScale, in, outScale, out);
-    } else {
-        this->productCPU(inScale, in, outScale, out);
-    }
+        if constexpr (detail::IsSYCLSpace<TS>::value) {
+            this->productSYCL(inScale, in, outScale, out);
+        } else {
+            this->productCPU(inScale, in, outScale, out);
+        }
     CIE_END_EXCEPTION_TRACING
 }
 
@@ -460,19 +453,19 @@ template class IterativeILU0Operator<SYCLSpace<float>, std::size_t, float>;
 template class IterativeILU0Operator<SYCLSpace<double>, int, double>;
 template class IterativeILU0Operator<SYCLSpace<double>, std::size_t, double>;
 
-#define CIE_DEFINE_ITERATIVE_ILU0_SYCL_FACTORY(TV, TI, TMV)                    \
-    template IterativeILU0Operator<SYCLSpace<TV>, TI, TMV>                     \
-    makeIterativeILU0Operator<TV, TI, TMV>(CSRView<const TMV, const TI>,       \
-                                           std::shared_ptr<SYCLSpace<TV>>,     \
-                                           std::size_t,                        \
-                                           bool);
+    #define CIE_DEFINE_ITERATIVE_ILU0_SYCL_FACTORY(TV, TI, TMV)                \
+        template IterativeILU0Operator<SYCLSpace<TV>, TI, TMV>                 \
+        makeIterativeILU0Operator<TV, TI, TMV>(CSRView<const TMV, const TI>,   \
+                                               std::shared_ptr<SYCLSpace<TV>>, \
+                                               std::size_t,                    \
+                                               bool);
 
 CIE_DEFINE_ITERATIVE_ILU0_SYCL_FACTORY(float, int, float)
 CIE_DEFINE_ITERATIVE_ILU0_SYCL_FACTORY(float, std::size_t, float)
 CIE_DEFINE_ITERATIVE_ILU0_SYCL_FACTORY(double, int, double)
 CIE_DEFINE_ITERATIVE_ILU0_SYCL_FACTORY(double, std::size_t, double)
 
-#undef CIE_DEFINE_ITERATIVE_ILU0_SYCL_FACTORY
+    #undef CIE_DEFINE_ITERATIVE_ILU0_SYCL_FACTORY
 
 #endif
 

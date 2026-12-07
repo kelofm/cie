@@ -28,34 +28,6 @@ template <class T> struct IsSYCLSpace<SYCLSpace<T>> : std::true_type {};
 
 #endif
 
-/// @brief Rebinds a scalar space to a different value type.
-/// @details Scalar spaces only manage their own value type, while incomplete
-///          factorizations also need spaces for index arrays and matrix values.
-template <class TSpace, class T> struct RebindSpace {
-    using Type = DefaultSpace<T>;
-
-    static Type make(std::shared_ptr<TSpace>) { return Type(); }
-}; // struct RebindSpace
-
-#ifdef CIE_ENABLE_SYCL
-
-template <class T, class U> struct RebindSpace<SYCLSpace<T>, U> {
-    using Type = SYCLSpace<U>;
-
-    static Type make(std::shared_ptr<SYCLSpace<T>> pSpace) {
-        return Type(pSpace->getQueue());
-    }
-}; // struct RebindSpace
-
-#endif
-
-template <class TSpace, class T>
-void assignToVector(TSpace& rSpace,
-                    typename TSpace::Vector& rTarget,
-                    std::span<const T> source) {
-    rSpace.assign(rSpace.view(rTarget), source);
-} // assignToVector
-
 template <class TIndex>
 TIndex findEntry(std::span<const TIndex> rowExtents,
                  std::span<const TIndex> columnIndices,

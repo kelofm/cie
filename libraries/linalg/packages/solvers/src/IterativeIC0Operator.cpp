@@ -84,7 +84,7 @@ IterativeIC0Operator<TS, TI, TMV>::IterativeIC0Operator(
     , _sweeps(sweeps)
     , _inverseTerms(std::max<std::size_t>(1ul, inverseTerms))
     , _inverseRelaxation(inverseRelaxation)
-    , _auxiliarySpace(detail::RebindSpace<TS, TI>::make(pSpace))
+    , _pIndexSpace(pSpace->template rebind<TI>())
     , _entries()
     , _buffer()
     , _scaledEntries()
@@ -101,255 +101,251 @@ IterativeIC0Operator<TS, TI, TMV>::IterativeIC0Operator(
     , _columnOffsets()
     , _columnEntryIndices() {
     CIE_BEGIN_EXCEPTION_TRACING
-    CIE_CHECK_POINTER(_pSpace)
+        CIE_CHECK_POINTER(_pSpace)
 
 #ifdef CIE_ENABLE_SYCL
-    if constexpr (detail::IsSYCLSpace<TS>::value)
-        checkAccessibleFromDevice(lhs, *_pSpace->getQueue());
+        if constexpr (detail::IsSYCLSpace<TS>::value)
+            checkAccessibleFromDevice(lhs, *_pSpace->getQueue());
 #endif
 
-    auto matrixValueSpace = detail::RebindSpace<TS, TMV>::make(_pSpace);
+        auto pMatrixValueSpace = _pSpace->template rebind<TMV>();
 
-    std::vector<TI> rowExtents(_lhs.rowExtents().size());
-    _auxiliarySpace.assign(rowExtents, _auxiliarySpace.view(_lhs.rowExtents()));
-    std::vector<TI> columnIndices(_lhs.columnIndices().size());
-    _auxiliarySpace.assign(columnIndices,
-                           _auxiliarySpace.view(_lhs.columnIndices()));
-    std::vector<TMV> entries(_lhs.entries().size());
-    matrixValueSpace.assign(entries, matrixValueSpace.view(_lhs.entries()));
+        std::vector<TI> rowExtents(_lhs.rowExtents().size());
+        _pIndexSpace->assign(rowExtents, _pIndexSpace->view(_lhs.rowExtents()));
+        std::vector<TI> columnIndices(_lhs.columnIndices().size());
+        _pIndexSpace->assign(columnIndices,
+                             _pIndexSpace->view(_lhs.columnIndices()));
+        std::vector<TMV> entries(_lhs.entries().size());
+        pMatrixValueSpace->assign(entries,
+                                  pMatrixValueSpace->view(_lhs.entries()));
 
-    auto data = detail::buildFactorizationData<TI, Value, TMV>(
-        _lhs.columnCount(),
-        std::span<const TI>(rowExtents),
-        std::span<const TI>(columnIndices),
-        std::span<const TMV>(entries),
-        diagonalScaling);
-
-    const std::size_t rowCount = static_cast<std::size_t>(_lhs.rowCount());
-    const std::size_t entryCount = _lhs.entries().size();
-    const TI rowCountIndex = static_cast<TI>(rowCount);
-    const TI entryCountIndex = static_cast<TI>(entryCount);
-    const TI invalid = std::numeric_limits<TI>::max();
-
-    // Collect the upper triangular factor entries.
-    std::vector<TI> upperEntryIndices;
-    upperEntryIndices.reserve(entryCount);
-    for (TI iEntry = 0; iEntry < entryCountIndex; ++iEntry)
-        if (data.entryRows[iEntry] <= columnIndices[iEntry])
-            upperEntryIndices.push_back(iEntry);
-
-    // Collect all products that contribute to entries in the upper triangular
-    // sparsity pattern. A pair (e_ki,e_kj) contributes to e_{min(i,j),max(i,j)}
-    // if the target entry exists.
-    std::vector<std::vector<std::pair<TI, TI>>> interactions(entryCount);
-    for (TI k = 0; k < rowCountIndex; ++k) {
-        for (TI iFirst = rowExtents[k]; iFirst < rowExtents[k + 1]; ++iFirst) {
-            if (columnIndices[iFirst] <= k)
-                continue; // only strictly upper entries of row k
-
-            for (TI iSecond = iFirst; iSecond < rowExtents[k + 1]; ++iSecond) {
-                if (columnIndices[iSecond] <= k)
-                    continue;
-
-                const TI i =
-                    std::min(columnIndices[iFirst], columnIndices[iSecond]);
-                const TI j =
-                    std::max(columnIndices[iFirst], columnIndices[iSecond]);
-                const TI iTargetEntry =
-                    detail::findEntry(std::span<const TI>(rowExtents),
-                                      std::span<const TI>(columnIndices),
-                                      i,
-                                      j);
-                if (iTargetEntry != invalid)
-                    interactions[iTargetEntry].emplace_back(iFirst, iSecond);
-            } // for iSecond
-        } // for iFirst
-    } // for k
-
-    // Choose a diagonal shift that admits an IC(0) factorization. The shifted
-    // preconditioner remains SPD and usually only differs slightly from A.
-    std::vector<Value> hostFactor;
-    const auto tryShift = [&](Value shift) -> bool {
-        return detail::sweepIC0RowOrdered<TI, Value>(
-            rowCountIndex,
+        auto data = detail::buildFactorizationData<TI, Value, TMV>(
+            _lhs.columnCount(),
             std::span<const TI>(rowExtents),
             std::span<const TI>(columnIndices),
-            std::span<const Value>(data.scaledEntries),
-            interactions,
-            std::span<const TI>(data.rowDiagonalIndices),
-            shift,
-            hostFactor);
-    };
+            std::span<const TMV>(entries),
+            diagonalScaling);
 
-    Value shift = static_cast<Value>(0);
-    if (diagonalShift.has_value()) {
-        shift = diagonalShift.value();
-        CIE_CHECK(
-            tryShift(shift),
-            std::format("IC(0) breakdown with the requested diagonal shift {}",
-                        shift))
-    } else if (!tryShift(shift)) {
-        shift = static_cast<Value>(1e-2);
-        bool found = false;
-        for (std::size_t iAttempt = 0ul; iAttempt < 0x20ul; ++iAttempt) {
-            if (tryShift(shift)) {
-                found = true;
-                break;
-            }
-            shift *= static_cast<Value>(2);
-        } // for iAttempt
-        CIE_CHECK(found,
-                  "IC(0) breakdown: no acceptable diagonal shift was found")
-    }
+        const std::size_t rowCount = static_cast<std::size_t>(_lhs.rowCount());
+        const std::size_t entryCount = _lhs.entries().size();
+        const TI rowCountIndex = static_cast<TI>(rowCount);
+        const TI entryCountIndex = static_cast<TI>(entryCount);
+        const TI invalid = std::numeric_limits<TI>::max();
 
-    // Apply the shift to the diagonals of the scaled matrix.
-    if (!(shift == static_cast<Value>(0)))
-        for (TI iRow = 0; iRow < rowCountIndex; ++iRow)
-            data.scaledEntries[data.rowDiagonalIndices[iRow]] += shift;
+        // Collect the upper triangular factor entries.
+        std::vector<TI> upperEntryIndices;
+        upperEntryIndices.reserve(entryCount);
+        for (TI iEntry = 0; iEntry < entryCountIndex; ++iEntry)
+            if (data.entryRows[iEntry] <= columnIndices[iEntry])
+                upperEntryIndices.push_back(iEntry);
 
-    std::vector<TI> interactionOffsets(entryCount + 1ul);
-    interactionOffsets[0] = static_cast<TI>(0);
-    for (TI iEntry = 0; iEntry < entryCountIndex; ++iEntry)
-        interactionOffsets[iEntry + 1] =
-            interactionOffsets[iEntry] +
-            static_cast<TI>(interactions[iEntry].size());
+        // Collect all products that contribute to entries in the upper triangular
+        // sparsity pattern. A pair (e_ki,e_kj) contributes to e_{min(i,j),max(i,j)}
+        // if the target entry exists.
+        std::vector<std::vector<std::pair<TI, TI>>> interactions(entryCount);
+        for (TI k = 0; k < rowCountIndex; ++k) {
+            for (TI iFirst = rowExtents[k]; iFirst < rowExtents[k + 1];
+                 ++iFirst) {
+                if (columnIndices[iFirst] <= k)
+                    continue; // only strictly upper entries of row k
 
-    const TI interactionCount = interactionOffsets.back();
-    std::vector<TI> interactionFirstIndices;
-    std::vector<TI> interactionSecondIndices;
-    interactionFirstIndices.reserve(interactionCount);
-    interactionSecondIndices.reserve(interactionCount);
-    for (const auto& rInteractions : interactions) {
-        for (const auto& rInteraction : rInteractions) {
-            interactionFirstIndices.push_back(rInteraction.first);
-            interactionSecondIndices.push_back(rInteraction.second);
+                for (TI iSecond = iFirst; iSecond < rowExtents[k + 1];
+                     ++iSecond) {
+                    if (columnIndices[iSecond] <= k)
+                        continue;
+
+                    const TI i =
+                        std::min(columnIndices[iFirst], columnIndices[iSecond]);
+                    const TI j =
+                        std::max(columnIndices[iFirst], columnIndices[iSecond]);
+                    const TI iTargetEntry =
+                        detail::findEntry(std::span<const TI>(rowExtents),
+                                          std::span<const TI>(columnIndices),
+                                          i,
+                                          j);
+                    if (iTargetEntry != invalid)
+                        interactions[iTargetEntry].emplace_back(iFirst,
+                                                                iSecond);
+                } // for iSecond
+            } // for iFirst
+        } // for k
+
+        // Choose a diagonal shift that admits an IC(0) factorization. The shifted
+        // preconditioner remains SPD and usually only differs slightly from A.
+        std::vector<Value> hostFactor;
+        const auto tryShift = [&](Value shift) -> bool {
+            return detail::sweepIC0RowOrdered<TI, Value>(
+                rowCountIndex,
+                std::span<const TI>(rowExtents),
+                std::span<const TI>(columnIndices),
+                std::span<const Value>(data.scaledEntries),
+                interactions,
+                std::span<const TI>(data.rowDiagonalIndices),
+                shift,
+                hostFactor);
+        };
+
+        Value shift = static_cast<Value>(0);
+        if (diagonalShift.has_value()) {
+            shift = diagonalShift.value();
+            CIE_CHECK(
+                tryShift(shift),
+                std::format(
+                    "IC(0) breakdown with the requested diagonal shift {}",
+                    shift))
+        } else if (!tryShift(shift)) {
+            shift = static_cast<Value>(1e-2);
+            bool found = false;
+            for (std::size_t iAttempt = 0ul; iAttempt < 0x20ul; ++iAttempt) {
+                if (tryShift(shift)) {
+                    found = true;
+                    break;
+                }
+                shift *= static_cast<Value>(2);
+            } // for iAttempt
+            CIE_CHECK(found,
+                      "IC(0) breakdown: no acceptable diagonal shift was found")
         }
-    } // for rInteractions in interactions
 
-    // Build a CSC-like structure for the strictly upper triangular entries so
-    // the forward solve with U^T can traverse columns efficiently.
-    std::vector<TI> columnOffsets(rowCount + 1ul, static_cast<TI>(0));
-    for (TI iEntry = 0; iEntry < entryCountIndex; ++iEntry) {
-        const TI iRow = data.entryRows[iEntry];
-        const TI iColumn = columnIndices[iEntry];
-        if (iRow < iColumn)
-            ++columnOffsets[iColumn + 1];
-    }
-    for (TI iRow = 0; iRow < rowCountIndex; ++iRow)
-        columnOffsets[iRow + 1] += columnOffsets[iRow];
+        // Apply the shift to the diagonals of the scaled matrix.
+        if (!(shift == static_cast<Value>(0)))
+            for (TI iRow = 0; iRow < rowCountIndex; ++iRow)
+                data.scaledEntries[data.rowDiagonalIndices[iRow]] += shift;
 
-    std::vector<TI> columnEntryIndices(columnOffsets.back());
-    std::vector<TI> columnCursors(columnOffsets.begin(),
-                                  columnOffsets.end() - 1);
-    for (TI iEntry = 0; iEntry < entryCountIndex; ++iEntry) {
-        const TI iRow = data.entryRows[iEntry];
-        const TI iColumn = columnIndices[iEntry];
-        if (iRow < iColumn)
-            columnEntryIndices[columnCursors[iColumn]++] = iEntry;
-    }
+        std::vector<TI> interactionOffsets(entryCount + 1ul);
+        interactionOffsets[0] = static_cast<TI>(0);
+        for (TI iEntry = 0; iEntry < entryCountIndex; ++iEntry)
+            interactionOffsets[iEntry + 1] =
+                interactionOffsets[iEntry] +
+                static_cast<TI>(interactions[iEntry].size());
 
-    _entries = _pSpace->makeVector(entryCount);
-    _buffer = _pSpace->makeVector(entryCount);
-    _scaledEntries = _pSpace->makeVector(entryCount);
-    _scaling = _pSpace->makeVector(rowCount);
-    _work = _pSpace->makeVector(rowCount);
-    _work2 = _pSpace->makeVector(rowCount);
-    _work3 = _pSpace->makeVector(rowCount);
+        const TI interactionCount = interactionOffsets.back();
+        std::vector<TI> interactionFirstIndices;
+        std::vector<TI> interactionSecondIndices;
+        interactionFirstIndices.reserve(interactionCount);
+        interactionSecondIndices.reserve(interactionCount);
+        for (const auto& rInteractions : interactions) {
+            for (const auto& rInteraction : rInteractions) {
+                interactionFirstIndices.push_back(rInteraction.first);
+                interactionSecondIndices.push_back(rInteraction.second);
+            }
+        } // for rInteractions in interactions
 
-    _rowDiagonalIndices = _auxiliarySpace.makeVector(rowCount);
-    _entryRows = _auxiliarySpace.makeVector(entryCount);
-    _upperEntryIndices = _auxiliarySpace.makeVector(upperEntryIndices.size());
-    _interactionOffsets = _auxiliarySpace.makeVector(entryCount + 1ul);
-    _interactionFirstIndices =
-        _auxiliarySpace.makeVector(interactionFirstIndices.size());
-    _interactionSecondIndices =
-        _auxiliarySpace.makeVector(interactionSecondIndices.size());
-    _columnOffsets = _auxiliarySpace.makeVector(rowCount + 1ul);
-    _columnEntryIndices = _auxiliarySpace.makeVector(columnEntryIndices.size());
+        // Build a CSC-like structure for the strictly upper triangular entries so
+        // the forward solve with U^T can traverse columns efficiently.
+        std::vector<TI> columnOffsets(rowCount + 1ul, static_cast<TI>(0));
+        for (TI iEntry = 0; iEntry < entryCountIndex; ++iEntry) {
+            const TI iRow = data.entryRows[iEntry];
+            const TI iColumn = columnIndices[iEntry];
+            if (iRow < iColumn)
+                ++columnOffsets[iColumn + 1];
+        }
+        for (TI iRow = 0; iRow < rowCountIndex; ++iRow)
+            columnOffsets[iRow + 1] += columnOffsets[iRow];
 
-    detail::assignToVector(
-        *_pSpace, _entries, std::span<const Value>(data.scaledEntries));
-    detail::assignToVector(
-        *_pSpace, _scaledEntries, std::span<const Value>(data.scaledEntries));
-    detail::assignToVector(
-        *_pSpace, _scaling, std::span<const Value>(data.scaling));
-    detail::assignToVector(_auxiliarySpace,
-                           _rowDiagonalIndices,
-                           std::span<const TI>(data.rowDiagonalIndices));
-    detail::assignToVector(
-        _auxiliarySpace, _entryRows, std::span<const TI>(data.entryRows));
-    detail::assignToVector(_auxiliarySpace,
-                           _upperEntryIndices,
-                           std::span<const TI>(upperEntryIndices));
-    detail::assignToVector(_auxiliarySpace,
-                           _interactionOffsets,
-                           std::span<const TI>(interactionOffsets));
-    detail::assignToVector(_auxiliarySpace,
-                           _interactionFirstIndices,
-                           std::span<const TI>(interactionFirstIndices));
-    detail::assignToVector(_auxiliarySpace,
-                           _interactionSecondIndices,
-                           std::span<const TI>(interactionSecondIndices));
-    detail::assignToVector(
-        _auxiliarySpace, _columnOffsets, std::span<const TI>(columnOffsets));
-    detail::assignToVector(_auxiliarySpace,
-                           _columnEntryIndices,
-                           std::span<const TI>(columnEntryIndices));
+        std::vector<TI> columnEntryIndices(columnOffsets.back());
+        std::vector<TI> columnCursors(columnOffsets.begin(),
+                                      columnOffsets.end() - 1);
+        for (TI iEntry = 0; iEntry < entryCountIndex; ++iEntry) {
+            const TI iRow = data.entryRows[iEntry];
+            const TI iColumn = columnIndices[iEntry];
+            if (iRow < iColumn)
+                columnEntryIndices[columnCursors[iColumn]++] = iEntry;
+        }
 
-    if constexpr (detail::IsSYCLSpace<TS>::value) {
-        // The robust row-ordered factorization is serial. It has already been
-        // computed on the host for the diagonal-shift search, so upload that
-        // result instead of running a one-work-item kernel on the device.
-        if (_sweeps != 0ul && !hostFactor.empty())
-            detail::assignToVector(
-                *_pSpace,
-                _entries,
-                std::span<const Value>(hostFactor));
-    } else {
-        this->sweepCPU();
-    }
+        _entries = _pSpace->makeVector(entryCount);
+        _buffer = _pSpace->makeVector(entryCount);
+        _scaledEntries = _pSpace->makeVector(entryCount);
+        _scaling = _pSpace->makeVector(rowCount);
+        _work = _pSpace->makeVector(rowCount);
+        _work2 = _pSpace->makeVector(rowCount);
+        _work3 = _pSpace->makeVector(rowCount);
 
-    // The incomplete Cholesky factorization must have positive real pivots.
+        _rowDiagonalIndices = _pIndexSpace->makeVector(rowCount);
+        _entryRows = _pIndexSpace->makeVector(entryCount);
+        _upperEntryIndices = _pIndexSpace->makeVector(upperEntryIndices.size());
+        _interactionOffsets = _pIndexSpace->makeVector(entryCount + 1ul);
+        _interactionFirstIndices =
+            _pIndexSpace->makeVector(interactionFirstIndices.size());
+        _interactionSecondIndices =
+            _pIndexSpace->makeVector(interactionSecondIndices.size());
+        _columnOffsets = _pIndexSpace->makeVector(rowCount + 1ul);
+        _columnEntryIndices =
+            _pIndexSpace->makeVector(columnEntryIndices.size());
+
+        _pSpace->assign(_entries, std::span<const Value>(data.scaledEntries));
+        _pSpace->assign(_scaledEntries,
+                        std::span<const Value>(data.scaledEntries));
+        _pSpace->assign(_scaling, std::span<const Value>(data.scaling));
+        _pIndexSpace->assign(_rowDiagonalIndices,
+                             std::span<const TI>(data.rowDiagonalIndices));
+        _pIndexSpace->assign(_entryRows, std::span<const TI>(data.entryRows));
+        _pIndexSpace->assign(_upperEntryIndices,
+                             std::span<const TI>(upperEntryIndices));
+        _pIndexSpace->assign(_interactionOffsets,
+                             std::span<const TI>(interactionOffsets));
+        _pIndexSpace->assign(_interactionFirstIndices,
+                             std::span<const TI>(interactionFirstIndices));
+        _pIndexSpace->assign(_interactionSecondIndices,
+                             std::span<const TI>(interactionSecondIndices));
+        _pIndexSpace->assign(_columnOffsets,
+                             std::span<const TI>(columnOffsets));
+        _pIndexSpace->assign(_columnEntryIndices,
+                             std::span<const TI>(columnEntryIndices));
+
+        if constexpr (detail::IsSYCLSpace<TS>::value) {
+            // The robust row-ordered factorization is serial. It has already been
+            // computed on the host for the diagonal-shift search, so upload that
+            // result instead of running a one-work-item kernel on the device.
+            if (_sweeps != 0ul && !hostFactor.empty())
+                _pSpace->assign(_entries, std::span<const Value>(hostFactor));
+        } else {
+            this->sweepCPU();
+        }
+
+        // The incomplete Cholesky factorization must have positive real pivots.
 #ifdef CIE_ENABLE_SYCL
-    if constexpr (detail::IsSYCLSpace<TS>::value) {
-        auto deviceDiagonals = _pSpace->makeVector(rowCount);
-        auto pQueue = _pSpace->getQueue();
-        Ptr<const Value> pEntries = _entries.get();
-        Ptr<const TI> pRowDiagonalIndices = _rowDiagonalIndices.get();
-        Ptr<Value> pDiagonals = deviceDiagonals.get();
+        if constexpr (detail::IsSYCLSpace<TS>::value) {
+            auto deviceDiagonals = _pSpace->makeVector(rowCount);
+            auto pQueue = _pSpace->getQueue();
+            Ptr<const Value> pEntries = _entries.get();
+            Ptr<const TI> pRowDiagonalIndices = _rowDiagonalIndices.get();
+            Ptr<Value> pDiagonals = deviceDiagonals.get();
 
-        pQueue
-            ->parallel_for(sycl::range<1>(rowCount),
-                           [=](sycl::item<1> item) -> void {
-                               const TI iRow =
-                                   static_cast<TI>(item.get_linear_id());
-                               pDiagonals[iRow] =
-                                   pEntries[pRowDiagonalIndices[iRow]];
-                           })
-            .wait_and_throw();
+            pQueue
+                ->parallel_for(sycl::range<1>(rowCount),
+                               [=](sycl::item<1> item) -> void {
+                                   const TI iRow =
+                                       static_cast<TI>(item.get_linear_id());
+                                   pDiagonals[iRow] =
+                                       pEntries[pRowDiagonalIndices[iRow]];
+                               })
+                .wait_and_throw();
 
-        std::vector<Value> diagonals(rowCount);
-        _pSpace->assign(diagonals, deviceDiagonals);
-        for (TI iRow = 0; iRow < rowCountIndex; ++iRow) {
-            const Value diagonal = diagonals[iRow];
-            CIE_CHECK(
-                std::isfinite(diagonal) && static_cast<Value>(0) < diagonal,
-                std::format("IC(0) breakdown: non-positive pivot {} in row {}",
-                            diagonal,
-                            iRow))
-        } // for iRow
-    } else
+            std::vector<Value> diagonals(rowCount);
+            _pSpace->assign(diagonals, deviceDiagonals);
+            for (TI iRow = 0; iRow < rowCountIndex; ++iRow) {
+                const Value diagonal = diagonals[iRow];
+                CIE_CHECK(
+                    std::isfinite(diagonal) && static_cast<Value>(0) < diagonal,
+                    std::format(
+                        "IC(0) breakdown: non-positive pivot {} in row {}",
+                        diagonal,
+                        iRow))
+            } // for iRow
+        } else
 #endif
-    {
-        for (TI iRow = 0; iRow < rowCountIndex; ++iRow) {
-            const Value diagonal = _entries[_rowDiagonalIndices[iRow]];
-            CIE_CHECK(
-                std::isfinite(diagonal) && static_cast<Value>(0) < diagonal,
-                std::format("IC(0) breakdown: non-positive pivot {} in row {}",
-                            diagonal,
-                            iRow))
-        } // for iRow
-    }
+        {
+            for (TI iRow = 0; iRow < rowCountIndex; ++iRow) {
+                const Value diagonal = _entries[_rowDiagonalIndices[iRow]];
+                CIE_CHECK(
+                    std::isfinite(diagonal) && static_cast<Value>(0) < diagonal,
+                    std::format(
+                        "IC(0) breakdown: non-positive pivot {} in row {}",
+                        diagonal,
+                        iRow))
+            } // for iRow
+        }
     CIE_END_EXCEPTION_TRACING
 }
 
@@ -534,16 +530,16 @@ void IterativeIC0Operator<TS, TI, TMV>::productSYCL(
 
             // q_0 = D^{-1} D b
             pQueue
-                ->parallel_for(
-                    sycl::range<1>(rowCountSize),
-                    [=](sycl::item<1> item) -> void {
-                        const TI iRow = static_cast<TI>(item.get_linear_id());
-                        const Value value = omega *
-                            pScaling[iRow] * pIn[iRow] /
-                            pFactors[pRowDiagonalIndices[iRow]];
-                        pPrevious[iRow] = value;
-                        pSum[iRow] = value;
-                    })
+                ->parallel_for(sycl::range<1>(rowCountSize),
+                               [=](sycl::item<1> item) -> void {
+                                   const TI iRow =
+                                       static_cast<TI>(item.get_linear_id());
+                                   const Value value =
+                                       omega * pScaling[iRow] * pIn[iRow] /
+                                       pFactors[pRowDiagonalIndices[iRow]];
+                                   pPrevious[iRow] = value;
+                                   pSum[iRow] = value;
+                               })
                 .wait_and_throw();
 
             for (std::size_t iTerm = 1ul; iTerm < _inverseTerms; ++iTerm) {
@@ -562,7 +558,8 @@ void IterativeIC0Operator<TS, TI, TMV>::productSYCL(
                                 sum += pFactors[iEntry] *
                                        pPrevious[pEntryRows[iEntry]];
                             } // for iColumnEntry
-                            const Value value = -omega * sum /
+                            const Value value =
+                                -omega * sum /
                                 pFactors[pRowDiagonalIndices[iRow]];
                             pNext[iRow] = value;
                             pSum[iRow] += value;
@@ -579,16 +576,16 @@ void IterativeIC0Operator<TS, TI, TMV>::productSYCL(
 
             // q_0 = D^{-1} y
             pQueue
-                ->parallel_for(
-                    sycl::range<1>(rowCountSize),
-                    [=](sycl::item<1> item) -> void {
-                        const TI iRow = static_cast<TI>(item.get_linear_id());
-                        const Value value = omega *
-                            pSum[iRow] /
-                            pFactors[pRowDiagonalIndices[iRow]];
-                        pPrevious[iRow] = value;
-                        pSum[iRow] = value;
-                    })
+                ->parallel_for(sycl::range<1>(rowCountSize),
+                               [=](sycl::item<1> item) -> void {
+                                   const TI iRow =
+                                       static_cast<TI>(item.get_linear_id());
+                                   const Value value =
+                                       omega * pSum[iRow] /
+                                       pFactors[pRowDiagonalIndices[iRow]];
+                                   pPrevious[iRow] = value;
+                                   pSum[iRow] = value;
+                               })
                 .wait_and_throw();
 
             for (std::size_t iTerm = 1ul; iTerm < _inverseTerms; ++iTerm) {
@@ -604,10 +601,11 @@ void IterativeIC0Operator<TS, TI, TMV>::productSYCL(
                                  ++iEntry) {
                                 const TI iColumn = pColumnIndices[iEntry];
                                 if (iRow < iColumn)
-                                    sum += pFactors[iEntry] *
-                                           pPrevious[iColumn];
+                                    sum +=
+                                        pFactors[iEntry] * pPrevious[iColumn];
                             } // for iEntry
-                            const Value value = -omega * sum /
+                            const Value value =
+                                -omega * sum /
                                 pFactors[pRowDiagonalIndices[iRow]];
                             pNext[iRow] = value;
                             pSum[iRow] += value;
@@ -619,13 +617,14 @@ void IterativeIC0Operator<TS, TI, TMV>::productSYCL(
         }
 
         pQueue
-            ->parallel_for(
-                sycl::range<1>(rowCountSize),
-                [=](sycl::item<1> item) -> void {
-                    const TI iRow = static_cast<TI>(item.get_linear_id());
-                    pOut[iRow] = inScale * pOut[iRow] +
-                                 outScale * pScaling[iRow] * pSum[iRow];
-                })
+            ->parallel_for(sycl::range<1>(rowCountSize),
+                           [=](sycl::item<1> item) -> void {
+                               const TI iRow =
+                                   static_cast<TI>(item.get_linear_id());
+                               pOut[iRow] =
+                                   inScale * pOut[iRow] +
+                                   outScale * pScaling[iRow] * pSum[iRow];
+                           })
             .wait_and_throw();
     }
 #endif
@@ -648,11 +647,11 @@ void IterativeIC0Operator<TS, TI, TMV>::product(
                     out.size()))
 
     CIE_BEGIN_EXCEPTION_TRACING
-    if constexpr (detail::IsSYCLSpace<TS>::value) {
-        this->productSYCL(inScale, in, outScale, out);
-    } else {
-        this->productCPU(inScale, in, outScale, out);
-    }
+        if constexpr (detail::IsSYCLSpace<TS>::value) {
+            this->productSYCL(inScale, in, outScale, out);
+        } else {
+            this->productCPU(inScale, in, outScale, out);
+        }
     CIE_END_EXCEPTION_TRACING
 }
 
@@ -665,8 +664,13 @@ makeIterativeIC0Operator(CSRView<const TMV, const TI> matrix,
                          std::optional<TV> diagonalShift,
                          std::size_t inverseTerms,
                          TV inverseRelaxation) {
-    return IterativeIC0Operator<DefaultSpace<TV>, TI, TMV>(
-        matrix, pSpace, sweeps, diagonalScaling, diagonalShift, inverseTerms, inverseRelaxation);
+    return IterativeIC0Operator<DefaultSpace<TV>, TI, TMV>(matrix,
+                                                           pSpace,
+                                                           sweeps,
+                                                           diagonalScaling,
+                                                           diagonalShift,
+                                                           inverseTerms,
+                                                           inverseRelaxation);
 }
 
 template class IterativeIC0Operator<DefaultSpace<float>, int, float>;
@@ -702,8 +706,13 @@ makeIterativeIC0Operator(CSRView<const TMV, const TI> matrix,
                          std::optional<TV> diagonalShift,
                          std::size_t inverseTerms,
                          TV inverseRelaxation) {
-    return IterativeIC0Operator<SYCLSpace<TV>, TI, TMV>(
-        matrix, pSpace, sweeps, diagonalScaling, diagonalShift, inverseTerms, inverseRelaxation);
+    return IterativeIC0Operator<SYCLSpace<TV>, TI, TMV>(matrix,
+                                                        pSpace,
+                                                        sweeps,
+                                                        diagonalScaling,
+                                                        diagonalShift,
+                                                        inverseTerms,
+                                                        inverseRelaxation);
 }
 
 template class IterativeIC0Operator<SYCLSpace<float>, int, float>;
@@ -711,22 +720,22 @@ template class IterativeIC0Operator<SYCLSpace<float>, std::size_t, float>;
 template class IterativeIC0Operator<SYCLSpace<double>, int, double>;
 template class IterativeIC0Operator<SYCLSpace<double>, std::size_t, double>;
 
-#define CIE_DEFINE_ITERATIVE_IC0_SYCL_FACTORY(TV, TI, TMV)                     \
-    template IterativeIC0Operator<SYCLSpace<TV>, TI, TMV>                      \
-    makeIterativeIC0Operator<TV, TI, TMV>(CSRView<const TMV, const TI>,        \
-                                          std::shared_ptr<SYCLSpace<TV>>,      \
-                                          std::size_t,                         \
-                                          bool,                                \
-                                          std::optional<TV>,                   \
-                                          std::size_t,                         \
-                                          TV);
+    #define CIE_DEFINE_ITERATIVE_IC0_SYCL_FACTORY(TV, TI, TMV)                 \
+        template IterativeIC0Operator<SYCLSpace<TV>, TI, TMV>                  \
+        makeIterativeIC0Operator<TV, TI, TMV>(CSRView<const TMV, const TI>,    \
+                                              std::shared_ptr<SYCLSpace<TV>>,  \
+                                              std::size_t,                     \
+                                              bool,                            \
+                                              std::optional<TV>,               \
+                                              std::size_t,                     \
+                                              TV);
 
 CIE_DEFINE_ITERATIVE_IC0_SYCL_FACTORY(float, int, float)
 CIE_DEFINE_ITERATIVE_IC0_SYCL_FACTORY(float, std::size_t, float)
 CIE_DEFINE_ITERATIVE_IC0_SYCL_FACTORY(double, int, double)
 CIE_DEFINE_ITERATIVE_IC0_SYCL_FACTORY(double, std::size_t, double)
 
-#undef CIE_DEFINE_ITERATIVE_IC0_SYCL_FACTORY
+    #undef CIE_DEFINE_ITERATIVE_IC0_SYCL_FACTORY
 
 #endif
 
