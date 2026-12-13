@@ -9,6 +9,8 @@
 #include "packages/io/inc/GraphML.hpp"
 #include "packages/refinement/inc/HpCellFactory.hpp"
 #include "packages/refinement/inc/HpSpace.hpp"
+
+// --- Geo Includes ---
 #include "packages/partitioning/inc/StaticBVH.hpp"
 
 // --- Utility Includes ---
@@ -23,7 +25,7 @@ namespace cie::fem {
 
 /// @brief Data structure common to the entire refinement-tree based mesh.
 class Mesh {
-    public:
+public:
     using DomainData = Scalar;
 
     using Ansatz = cie::fem::Ansatz;
@@ -101,7 +103,7 @@ class Mesh {
 
     [[nodiscard]] constexpr std::span<Cell> cells() noexcept { return _cells; }
 
-    private:
+private:
     struct DomainTriangle {
         std::array<Scalar, 3 * Dimension> vertices;
         DomainData domain;
@@ -110,7 +112,7 @@ class Mesh {
 
     void buildElementsAndCells();
 
-    private:
+private:
     std::vector<QuadraturePoint<Dimension, Scalar, Scalar>> _quadraturePointSet;
 
     std::vector<std::pair<DomainData, std::vector<Scalar>>> _domainTriangles;
