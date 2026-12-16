@@ -12,6 +12,7 @@
 // --- STL Includes ---
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 #include <string>
 
@@ -23,6 +24,12 @@ template <concepts::Numeric TScalar,
 class TesselatedDomain {
 public:
     TesselatedDomain();
+
+    /// @brief Construct a tesselation from explicit vertex coordinates.
+    /// @param[in] name Domain name.
+    /// @param[in] coordinates Vertex coordinates in vertex-major order,
+    ///            with each vertex storing @p PhysicalDimension components.
+    TesselatedDomain(std::string name, std::span<const TScalar> coordinates);
 
     TesselatedDomain(TesselatedDomain&&) noexcept;
 

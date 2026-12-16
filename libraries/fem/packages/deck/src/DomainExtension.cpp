@@ -9,9 +9,13 @@
 #include "packages/macros/inc/checks.hpp"
 
 // --- STL Includes ---
+#include <algorithm>
+#include <array>
 #include <format>
 #include <limits>
 #include <ranges>
+#include <string>
+#include <vector>
 
 namespace cie::fem {
 
@@ -71,18 +75,22 @@ DomainExtension<TS, ParametricDim, PhysicalDim, TDD>::DomainExtension(
             Ref<typename Impl::DomainBundle> rDomainBundle =
                 _pImpl->domains[iDomain];
 
+            // Store the data associated with the domain.
+            rDomainBundle.data = domainData[iDomain];
+
             // Allocate memory for primitives.
             const std::size_t primitiveCount = rDomain.geometryCount();
             rDomainBundle.primitives.reserve(primitiveCount);
             rDomainBundle.primitiveBounds.reserve(primitiveCount);
 
             // Fill primitive container and related structures.
-            for (std::size_t iPrimitive = 0ul;
-                 iPrimitive < rDomainBundle.primitives.size();
+            for (std::size_t iPrimitive = 0ul; iPrimitive < primitiveCount;
                  ++iPrimitive) {
                 // Construct new instances.
                 Ref<typename Impl::Primitive> rPrimitive =
                     rDomainBundle.primitives.emplace_back();
+                rPrimitive.iDomain = static_cast<unsigned>(iDomain);
+                rPrimitive.priority = iDomain;
                 Ref<typename Impl::BVH::Bounds> rBounds =
                     rDomainBundle.primitiveBounds.emplace_back();
 
@@ -167,7 +175,7 @@ void DomainExtension<TS, ParametricDim, PhysicalDim, TDD>::subdomain(
                 if (selectedPriority[iVertex] < rPrimitive.priority)
                     return true;
 
-                // Early exit it the vertex is not actually inside the primitive.
+                // Early exit if the vertex is not actually inside the primitive.
                 const std::span<const TS, PhysicalDim> vertex(
                     vertices.data() + iVertex * PhysicalDim, PhysicalDim);
                 if (!geo::PrimitiveView<TS, ParametricDim, PhysicalDim>(
@@ -205,7 +213,7 @@ void DomainExtension<TS, ParametricDim, PhysicalDim, TDD>::subdomain(
 template <class TS, unsigned ParametricDim, unsigned PhysicalDim, class TDD>
 cie::io::JSONObject
 DomainExtension<TS, ParametricDim, PhysicalDim, TDD>::makeSchema() const {
-    return {};
+    return cie::io::JSONObject(std::string{"{}"});
 }
 
 #define CIE_INSTANTIATE_DOMAIN_EXTENSION_WITH_DATA(                            \

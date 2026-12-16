@@ -238,6 +238,16 @@ template <concepts::Numeric TScalar,
           unsigned ParametricDimension,
           unsigned PhysicalDimension>
 TesselatedDomain<TScalar, ParametricDimension, PhysicalDimension>::
+    TesselatedDomain(std::string name, std::span<const TScalar> coordinates)
+    : _pImpl(new Impl) {
+    _pImpl->name = std::move(name);
+    _pImpl->coordinates.assign(coordinates.begin(), coordinates.end());
+}
+
+template <concepts::Numeric TScalar,
+          unsigned ParametricDimension,
+          unsigned PhysicalDimension>
+TesselatedDomain<TScalar, ParametricDimension, PhysicalDimension>::
     TesselatedDomain(std::unique_ptr<Impl> pImpl)
     : _pImpl(std::move(pImpl)) {}
 

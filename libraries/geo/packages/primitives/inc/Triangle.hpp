@@ -93,9 +93,10 @@ public:
         const TScalar projectionDenominator =
             edgeProjectionNorms.front() * edgeProjectionNorms.back() -
             edgeProjectionNorms[1] * edgeProjectionNorms[1];
+        if (projectionDenominator <= TScalar(0))
+            return false;
         return localCoordinates.front() + localCoordinates.back() <=
-                   projectionDenominator &&
-               !projectionDenominator;
+               projectionDenominator;
     }
 
 private:
