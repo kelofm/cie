@@ -19,12 +19,12 @@ namespace cie::fem {
 
 namespace {
 
-using TestTree = HpTree<2, std::uint32_t>;
+using TestTree = HpForest<2, std::uint32_t>;
 
 /// @brief Owner of the arrays backing a non-owning @ref HpSpace.
 template <unsigned Dim, class TIndex = std::uint32_t> class TestSpace {
     public:
-    using Tree = HpTree<Dim, TIndex>;
+    using Tree = HpForest<Dim, TIndex>;
 
     using Space = HpSpace<Dim, TIndex>;
 
@@ -408,9 +408,9 @@ CIE_TEST_CASE("HpSpace", "[refinement]") {
     }
 
     CIE_TEST_SECTION("Mask invariants: 1D") {
-        HpTree<1, std::uint32_t> tree(2);
+        HpForest<1, std::uint32_t> tree(2);
 
-        HpTree<1, std::uint32_t>::Interface forward, backward;
+        HpForest<1, std::uint32_t>::Interface forward, backward;
         forward.neighbor = 1;
         backward.neighbor = 0;
         tree.setBaseInterface(0, BoundaryID(0, true), forward);
@@ -431,9 +431,9 @@ CIE_TEST_CASE("HpSpace", "[refinement]") {
     }
 
     CIE_TEST_SECTION("Mask invariants: 3D") {
-        HpTree<3, std::uint32_t> tree(2);
+        HpForest<3, std::uint32_t> tree(2);
 
-        HpTree<3, std::uint32_t>::Interface forward, backward;
+        HpForest<3, std::uint32_t>::Interface forward, backward;
         forward.neighbor = 1;
         backward.neighbor = 0;
         tree.setBaseInterface(0, BoundaryID(0, true), forward);

@@ -1,5 +1,4 @@
-#ifndef CIE_FEM_REFINEMENT_HP_TREE_HPP
-#define CIE_FEM_REFINEMENT_HP_TREE_HPP
+#pragma once
 
 // --- FEM Includes ---
 #include "packages/graph/inc/BoundaryID.hpp"
@@ -44,8 +43,8 @@ namespace cie::fem {
 ///
 /// @tparam Dim number of spatial dimensions.
 /// @tparam TIndex integer type used to address nodes within a single base cell.
-template <unsigned Dim, concepts::Integer TIndex = std::uint32_t> class HpTree {
-    public:
+template <unsigned Dim, concepts::Integer TIndex = std::uint32_t> class HpForest {
+public:
     using Index = TIndex;
 
     using Node = HpNode<Dim, Index>;
@@ -87,7 +86,7 @@ template <unsigned Dim, concepts::Integer TIndex = std::uint32_t> class HpTree {
         Coarser
     }; // enum class NeighborType
 
-    private:
+private:
     /// @brief Maps a dense cell index back to its tree node.
     struct CellRef {
         Index base = invalidIndex;
@@ -99,15 +98,15 @@ template <unsigned Dim, concepts::Integer TIndex = std::uint32_t> class HpTree {
         }
     }; // struct CellRef
 
-    public:
-    HpTree() noexcept = default;
+public:
+    HpForest() noexcept = default;
 
     /// @brief Construct a forest with @p baseCellCount independent roots.
-    explicit HpTree(Size baseCellCount);
+    explicit HpForest(Size baseCellCount);
 
-    CIE_DEFINE_CLASS_DEFAULT_MOVES(HpTree)
+    CIE_DEFINE_CLASS_DEFAULT_MOVES(HpForest)
 
-    CIE_DEFINE_CLASS_DEFAULT_COPIES(HpTree)
+    CIE_DEFINE_CLASS_DEFAULT_COPIES(HpForest)
 
     /// @brief Append a base cell with a single level-0 root cell.
     Index addBaseCell();
@@ -226,7 +225,7 @@ template <unsigned Dim, concepts::Integer TIndex = std::uint32_t> class HpTree {
                                                     unsigned axis,
                                                     Size coordinate) noexcept;
 
-    private:
+private:
     [[nodiscard]] static Size interfaceIndex(Index base,
                                              BoundaryID boundary) noexcept;
 
@@ -265,7 +264,7 @@ template <unsigned Dim, concepts::Integer TIndex = std::uint32_t> class HpTree {
     [[nodiscard]] static Size
     mapTrace(Size trace, unsigned level, BoundaryID boundary);
 
-    private:
+private:
     DynamicArray<Tree> _trees;
 
     DynamicArray<Interface> _interfaces;
@@ -277,10 +276,8 @@ template <unsigned Dim, concepts::Integer TIndex = std::uint32_t> class HpTree {
     DynamicArray<DynamicArray<CellIndex>> _nodeToCell;
 
     Size _liveCells = 0;
-}; // class HpTree
+}; // class HpForest
 
 } // namespace cie::fem
 
-#include "packages/refinement/impl/HpTree_impl.hpp"
-
-#endif
+#include "packages/refinement/impl/HpForest_impl.hpp"

@@ -285,7 +285,7 @@ void HpSpace<Dim, TIndex>::rebuild() {
     });
     CIE_CHECK(maxIndex == cellCount,
               "HpSpace requires a compact cell numbering; call "
-              "HpTree::renumber after derefinement")
+              "HpForest::renumber after derefinement")
 
     CIE_CHECK(
         _masks.size() == cellCount,

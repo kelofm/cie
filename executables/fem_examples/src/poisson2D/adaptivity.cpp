@@ -29,7 +29,7 @@ Scalar materialScale(Ref<const Mesh> rMesh, Mesh::DomainData domain) {
 }
 
 class PoissonIndicatorUtilities {
-    public:
+public:
     static Scalar evaluateBasis(Ref<const Basis> rBasis, Scalar coordinate) {
         Scalar value = 0;
         for (auto it = rBasis.coefficients().rbegin();
@@ -235,18 +235,18 @@ std::vector<Scalar> computePoissonIndicators(Ref<const Mesh> rMesh,
     }
 
     if (fluxJumpWeight > 0) {
-        const auto& tree = rMesh.tree();
+        const auto& forest = rMesh.forest();
         std::vector<Cell::BoundingBox> boxes;
         boxes.reserve(cells.size());
         for (const Cell& cell : cells)
             boxes.push_back(cell.boundingBox());
         Size maximumDegree = 1;
-        tree.forEachLeaf([&](Size treeCell) {
+        forest.forEachLeaf([&](Size treeCell) {
             maximumDegree =
-                std::max<Size>(maximumDegree, tree.getDegree(treeCell));
+                std::max<Size>(maximumDegree, forest.getDegree(treeCell));
         });
         const GaussLegendreQuadrature<Scalar> faceRule(maximumDegree + 1);
-        std::vector<Size> cellOrdinal(tree.cellCount(),
+        std::vector<Size> cellOrdinal(forest.cellCount(),
                                       std::numeric_limits<Size>::max());
         for (Size iCell = 0; iCell < cells.size(); ++iCell)
             cellOrdinal[cells[iCell].treeCell()] = iCell;
@@ -257,11 +257,11 @@ std::vector<Scalar> computePoissonIndicators(Ref<const Mesh> rMesh,
             const auto& box = boxes[iCell];
             for (unsigned axis = 0; axis < Dimension; ++axis) {
                 const Size neighbor =
-                    tree.getNeighbor(treeCell, BoundaryID(axis, true));
-                if (!tree.isValid(neighbor))
+                    forest.getNeighbor(treeCell, BoundaryID(axis, true));
+                if (!forest.isValid(neighbor))
                     continue;
 
-                tree.forEachLeafDescendant(
+                forest.forEachLeafDescendant(
                     neighbor, [&](Size neighborTreeCell) {
                         const Size neighborOrdinal =
                             cellOrdinal[neighborTreeCell];
@@ -354,7 +354,7 @@ std::vector<Scalar> computePoissonIndicators(Ref<const Mesh> rMesh,
 }
 
 class PoissonRefinementStrategy : public RefinementStrategy {
-    public:
+public:
     [[nodiscard]] HpAdaptationPlan
     makePlan(Ref<const Mesh> rMesh,
              std::span<const Scalar> indicators,
@@ -364,7 +364,7 @@ class PoissonRefinementStrategy : public RefinementStrategy {
 };
 
 class ResidualRefinementStrategy final : public PoissonRefinementStrategy {
-    public:
+public:
     [[nodiscard]] std::vector<Scalar>
     computeIndicators(Ref<const Mesh> rMesh,
                       std::span<const Scalar> solution) const override {
@@ -374,7 +374,7 @@ class ResidualRefinementStrategy final : public PoissonRefinementStrategy {
 
 class ResidualFluxJumpRefinementStrategy final
     : public PoissonRefinementStrategy {
-    public:
+public:
     explicit ResidualFluxJumpRefinementStrategy(Scalar fluxJumpWeight)
         : _fluxJumpWeight(fluxJumpWeight) {}
 
@@ -384,7 +384,7 @@ class ResidualFluxJumpRefinementStrategy final
         return computePoissonIndicators(rMesh, solution, _fluxJumpWeight);
     }
 
-    private:
+private:
     Scalar _fluxJumpWeight;
 };
 
@@ -418,7 +418,7 @@ makeDorflerHAdaptationPlan(Ref<const Mesh> rMesh,
     CIE_CHECK(minDepth <= maxDepth,
               "The minimum refinement depth must not exceed the maximum")
 
-    const auto& rTree = rMesh.tree();
+    const auto& rTree = rMesh.forest();
     const auto cells = rMesh.cells();
     std::vector<HpAdaptationMark> marks;
     marks.reserve(cells.size());

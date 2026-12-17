@@ -2,7 +2,7 @@
 
 // --- FEM Includes ---
 #include "packages/graph/inc/BoundaryID.hpp"
-#include "packages/refinement/inc/HpTree.hpp"
+#include "packages/refinement/inc/HpForest.hpp"
 
 // --- Utility Includes ---
 #include "packages/compile_time/packages/concepts/inc/basic_concepts.hpp"
@@ -62,7 +62,7 @@ template <unsigned Dim> struct HpLocationMatrix {
     Ref<Size> at(Ref<const Extents> rIndex) noexcept;
 }; // struct HpLocationMatrix
 
-/// @brief Multi-level hp DoF assignment built on top of an @ref HpTree.
+/// @brief Multi-level hp DoF assignment built on top of an @ref HpForest.
 /// @details Implements the mask and location-matrix construction of Kopp et al.
 ///          ("Efficient multi-level hp-finite elements in arbitrary dimensions",
 ///          CMAME 401, 2022) for isotropic bases:
@@ -80,7 +80,7 @@ template <unsigned Dim> struct HpLocationMatrix {
 template <unsigned Dim, concepts::Integer TIndex = std::uint32_t>
 class HpSpace {
     public:
-    using Tree = HpTree<Dim, TIndex>;
+    using Tree = HpForest<Dim, TIndex>;
 
     using Index = typename Tree::Index;
 

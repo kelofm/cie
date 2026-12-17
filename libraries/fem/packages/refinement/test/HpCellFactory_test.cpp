@@ -28,7 +28,7 @@ using Basis = maths::Polynomial<double>;
 
 using Ansatz = maths::AnsatzSpace<Basis, Dim>;
 
-using Tree = HpTree<Dim, std::uint32_t>;
+using Tree = HpForest<Dim, std::uint32_t>;
 
 using Space = HpSpace<Dim, std::uint32_t>;
 

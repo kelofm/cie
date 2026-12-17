@@ -222,33 +222,33 @@ void Mesh::setBaseCorners(std::vector<Corners> baseCorners) {
     _baseCorners = std::move(baseCorners);
 }
 
-void Mesh::buildSpace(Tree tree, unsigned degree) {
-    _tree = std::make_unique<Tree>(std::move(tree));
-    _tree->forEachCell(
-        [this, degree](Size cell) { _tree->setDegree(cell, degree); });
+void Mesh::buildSpace(Forest forest, unsigned degree) {
+    _forest = std::make_unique<Forest>(std::move(forest));
+    _forest->forEachCell(
+        [this, degree](Size cell) { _forest->setDegree(cell, degree); });
 }
 
 void Mesh::refineToMinimumDepth(unsigned minDepth) {
-    CIE_CHECK(_tree != nullptr, "The mesh has no refinement tree")
+    CIE_CHECK(_forest != nullptr, "The mesh has no refinement forest")
 
     while (true) {
         std::vector<Size> toSplit;
-        _tree->forEachLeaf([&](Size cell) {
-            if (_tree->getLevel(cell) < minDepth)
+        _forest->forEachLeaf([&](Size cell) {
+            if (_forest->getLevel(cell) < minDepth)
                 toSplit.push_back(cell);
         });
         if (toSplit.empty())
             break;
         for (const Size cell : toSplit)
-            _tree->split(cell);
+            _forest->split(cell);
     }
 }
 
 void Mesh::rebuildDiscretization() {
-    CIE_CHECK(_tree != nullptr, "The mesh has no refinement tree")
+    CIE_CHECK(_forest != nullptr, "The mesh has no refinement forest")
 
-    const Size cellCount = _tree->cellCount();
-    const Size capacity = Space::requiredStorageSize(*_tree);
+    const Size cellCount = _forest->cellCount();
+    const Size capacity = Space::requiredStorageSize(*_forest);
     _masks.resize(cellCount);
     _locations.resize(cellCount);
     _maskStorage.assign(cellCount * capacity, std::uint8_t(0));
@@ -256,7 +256,7 @@ void Mesh::rebuildDiscretization() {
     _dofOrderStorage.assign(cellCount * capacity, std::uint8_t(0));
 
     _space.reset();
-    _space.emplace(*_tree,
+    _space.emplace(*_forest,
                    _masks,
                    _locations,
                    _maskStorage,
@@ -276,7 +276,7 @@ void Mesh::buildElementsAndCells() {
     _cells.clear();
     _cells = std::move(output.cells);
 
-    _cellOrdinal.assign(_tree->cellCount(), std::numeric_limits<Size>::max());
+    _cellOrdinal.assign(_forest->cellCount(), std::numeric_limits<Size>::max());
 
     for (Size iCell = 0ul; iCell < _cells.size(); ++iCell) {
         auto& rCell = _cells[iCell];
@@ -285,14 +285,14 @@ void Mesh::buildElementsAndCells() {
     } // for iCell
 }
 
-Mesh::Tree& Mesh::tree() {
-    CIE_CHECK(_tree != nullptr, "The mesh has no refinement tree")
-    return *_tree;
+Mesh::Forest& Mesh::forest() {
+    CIE_CHECK(_forest != nullptr, "The mesh has no refinement forest")
+    return *_forest;
 }
 
-const Mesh::Tree& Mesh::tree() const {
-    CIE_CHECK(_tree != nullptr, "The mesh has no refinement tree")
-    return *_tree;
+const Mesh::Forest& Mesh::forest() const {
+    CIE_CHECK(_forest != nullptr, "The mesh has no refinement forest")
+    return *_forest;
 }
 
 const Mesh::Space& Mesh::space() const {
@@ -322,7 +322,7 @@ Ref<const Cell> Mesh::cell(Size treeCell) const {
     CIE_OUT_OF_RANGE_CHECK(treeCell < _cellOrdinal.size())
     const Size iCell = _cellOrdinal[treeCell];
     CIE_CHECK(iCell != std::numeric_limits<Size>::max(),
-              std::format("tree cell {} is not an element", treeCell))
+              std::format("forest cell {} is not an element", treeCell))
     return _cells[iCell];
 }
 
@@ -526,19 +526,17 @@ void generateMesh(
                  domainMap,
                  rConfiguration);
 
-    // Insert the base cells into a refinement-tree forest.
-    using Tree = HpTree<Dimension>;
-
-    Tree tree;
-
+    // Insert the base cells into a refinement-forest forest.
+    using Forest = HpForest<Dimension>;
+    Forest forest;
     std::vector<Mesh::Corners> baseCorners;
 
     const Size gridCellCount = std::accumulate(meshResolution.begin(),
                                                meshResolution.end(),
                                                1ul,
                                                std::multiplies<Size>());
-    std::vector<typename Tree::Index> baseOfGridCell(gridCellCount,
-                                                     Tree::invalidIndex);
+    std::vector<typename Forest::Index> baseOfGridCell(gridCellCount,
+                                                       Forest::invalidIndex);
 
     std::array<Scalar, Dimension> edgeLengths;
     std::transform(meshLengths.begin(),
@@ -557,7 +555,7 @@ void generateMesh(
     for (Size iCellRow : std::ranges::views::iota(0ul, meshResolution[1])) {
         for (Size iCellColumn :
              std::ranges::views::iota(0ul, meshResolution[0])) {
-            // The tree defines the cell's local axes; physical space is
+            // The forest defines the cell's local axes; physical space is
             // always mapped with increasing coordinates.
             StaticArray<StaticArray<Scalar, Dimension>, 2> transformed;
             for (unsigned iDimension = 0u; iDimension < Dimension;
@@ -611,7 +609,7 @@ void generateMesh(
             if (discardDefaultCells && isInDefaultDomain)
                 continue;
 
-            const typename Tree::Index iBase = tree.addBaseCell();
+            const typename Forest::Index iBase = forest.addBaseCell();
             baseOfGridCell[gridIndex(iCellRow, iCellColumn)] = iBase;
 
             Mesh::Corners corners;
@@ -624,47 +622,50 @@ void generateMesh(
         } // for iCellColumn
     } // for iCellRow
 
-    // Connect adjacent base cells across the tree's base interfaces.
+    // Connect adjacent base cells across the forest's base interfaces.
     for (Size iCellRow : std::ranges::views::iota(0ul, meshResolution[1])) {
         for (Size iCellColumn :
              std::ranges::views::iota(0ul, meshResolution[0])) {
-            const typename Tree::Index iBase =
+            const typename Forest::Index iBase =
                 baseOfGridCell[gridIndex(iCellRow, iCellColumn)];
-            if (iBase == Tree::invalidIndex)
+            if (iBase == Forest::invalidIndex)
                 continue;
 
             if (iCellColumn + 1ul < meshResolution[0]) {
-                const typename Tree::Index iRight =
+                const typename Forest::Index iRight =
                     baseOfGridCell[gridIndex(iCellRow, iCellColumn + 1ul)];
-                if (iRight != Tree::invalidIndex) {
-                    Tree::Interface forward, backward;
+                if (iRight != Forest::invalidIndex) {
+                    Forest::Interface forward, backward;
                     forward.neighbor = iRight;
                     backward.neighbor = iBase;
-                    tree.setBaseInterface(iBase, BoundaryID(0, true), forward);
-                    tree.setBaseInterface(
+                    forest.setBaseInterface(
+                        iBase, BoundaryID(0, true), forward);
+                    forest.setBaseInterface(
                         iRight, BoundaryID(0, false), backward);
                 }
             } // if iCellColumn
 
             if (iCellRow + 1ul < meshResolution[1]) {
-                const typename Tree::Index iTop =
+                const typename Forest::Index iTop =
                     baseOfGridCell[gridIndex(iCellRow + 1ul, iCellColumn)];
-                if (iTop != Tree::invalidIndex) {
-                    Tree::Interface forward, backward;
+                if (iTop != Forest::invalidIndex) {
+                    Forest::Interface forward, backward;
                     forward.neighbor = iTop;
                     backward.neighbor = iBase;
-                    tree.setBaseInterface(iBase, BoundaryID(1, true), forward);
-                    tree.setBaseInterface(iTop, BoundaryID(1, false), backward);
+                    forest.setBaseInterface(
+                        iBase, BoundaryID(1, true), forward);
+                    forest.setBaseInterface(
+                        iTop, BoundaryID(1, false), backward);
                 }
             } // if iCellRow
         } // for iCellColumn
     } // for iCellRow
 
     rMesh.setBaseCorners(std::move(baseCorners));
-    rMesh.buildSpace(std::move(tree), static_cast<unsigned>(polynomialOrder));
+    rMesh.buildSpace(std::move(forest), static_cast<unsigned>(polynomialOrder));
 
-    std::cout << "generated " << rMesh.tree().leafCount()
-              << " base cells in the refinement tree\n";
+    std::cout << "generated " << rMesh.forest().leafCount()
+              << " base cells in the refinement forest\n";
 }
 
 } // namespace cie::fem

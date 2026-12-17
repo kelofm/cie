@@ -2,20 +2,20 @@
 #include "packages/testing/inc/essentials.hpp"
 
 // --- FEM Includes ---
-#include "packages/refinement/inc/HpTree.hpp"
+#include "packages/refinement/inc/HpForest.hpp"
 
 // --- STL Includes ---
 #include <cstdint>
 
 namespace cie::fem {
 
-CIE_TEST_CASE("HpTree", "[refinement]") {
-    using Tree = HpTree<2, std::uint32_t>;
+CIE_TEST_CASE("HpForest", "[refinement]") {
+    using Tree = HpForest<2, std::uint32_t>;
     using Cell = Tree::CellIndex;
     using Interface = Tree::Interface;
 
     CIE_TEST_SECTION("Initial state") {
-        CIE_TEST_CASE_INIT("HpTree - Initial state")
+        CIE_TEST_CASE_INIT("HpForest - Initial state")
         Tree tree(1);
 
         CIE_TEST_CHECK(tree.baseCellCount() == 1);
@@ -36,7 +36,7 @@ CIE_TEST_CASE("HpTree", "[refinement]") {
     }
 
     CIE_TEST_SECTION("First split") {
-        CIE_TEST_CASE_INIT("HpTree - First split")
+        CIE_TEST_CASE_INIT("HpForest - First split")
         Tree tree(1);
 
         const Cell root = tree.rootCell(0);
@@ -66,7 +66,7 @@ CIE_TEST_CASE("HpTree", "[refinement]") {
     }
 
     CIE_TEST_SECTION("Second level") {
-        CIE_TEST_CASE_INIT("HpTree - Second level")
+        CIE_TEST_CASE_INIT("HpForest - Second level")
         Tree tree(1);
 
         const Cell root = tree.rootCell(0);
@@ -97,7 +97,7 @@ CIE_TEST_CASE("HpTree", "[refinement]") {
     }
 
     CIE_TEST_SECTION("Leaf descendants") {
-        CIE_TEST_CASE_INIT("HpTree - Leaf descendants")
+        CIE_TEST_CASE_INIT("HpForest - Leaf descendants")
         Tree tree(1);
         const Cell root = tree.rootCell(0);
         const Cell firstChild = tree.split(root);
@@ -126,8 +126,8 @@ CIE_TEST_CASE("HpTree", "[refinement]") {
     }
 
     CIE_TEST_SECTION("Three dimensions") {
-        CIE_TEST_CASE_INIT("HpTree - 3D")
-        using Tree3 = HpTree<3, std::uint32_t>;
+        CIE_TEST_CASE_INIT("HpForest - 3D")
+        using Tree3 = HpForest<3, std::uint32_t>;
         using Cell3 = Tree3::CellIndex;
 
         Tree3 tree(1);
@@ -156,7 +156,7 @@ CIE_TEST_CASE("HpTree", "[refinement]") {
     }
 
     CIE_TEST_SECTION("Neighbors within a base cell") {
-        CIE_TEST_CASE_INIT("HpTree - Neighbors within a base cell")
+        CIE_TEST_CASE_INIT("HpForest - Neighbors within a base cell")
         Tree tree(1);
 
         const Cell root = tree.rootCell(0);
@@ -232,7 +232,7 @@ CIE_TEST_CASE("HpTree", "[refinement]") {
     }
 
     CIE_TEST_SECTION("Cross-base neighbors") {
-        CIE_TEST_CASE_INIT("HpTree - Cross-base neighbors")
+        CIE_TEST_CASE_INIT("HpForest - Cross-base neighbors")
         Tree tree(2);
 
         Interface forward;
@@ -290,7 +290,7 @@ CIE_TEST_CASE("HpTree", "[refinement]") {
     }
 
     CIE_TEST_SECTION("Derefinement and renumbering") {
-        CIE_TEST_CASE_INIT("HpTree - Derefinement and renumbering")
+        CIE_TEST_CASE_INIT("HpForest - Derefinement and renumbering")
         Tree tree(1);
 
         const Cell root = tree.rootCell(0);

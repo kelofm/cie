@@ -23,14 +23,14 @@
 
 namespace cie::fem {
 
-/// @brief Data structure common to the entire refinement-tree based mesh.
+/// @brief Data structure common to the entire refinement-forest based mesh.
 class Mesh {
 public:
     using DomainData = Scalar;
 
     using Ansatz = cie::fem::Ansatz;
 
-    using Tree = HpTree<Dimension>;
+    using Forest = HpForest<Dimension>;
 
     using Space = HpSpace<Dimension>;
 
@@ -63,18 +63,18 @@ public:
     /// @brief Set the physical corner pairs of the base cells.
     void setBaseCorners(std::vector<Corners> baseCorners);
 
-    /// @brief Take ownership of the refinement tree and rebuild everything.
-    void buildSpace(Tree tree, unsigned degree);
+    /// @brief Take ownership of the refinement forest and rebuild everything.
+    void buildSpace(Forest forest, unsigned degree);
 
     /// @brief Refine leaves until all levels meet the configured lower bound.
     void refineToMinimumDepth(unsigned minDepth);
 
-    /// @brief Rebuild DoF assignment, elements, and cells after tree changes.
+    /// @brief Rebuild DoF assignment, elements, and cells after forest changes.
     void rebuildDiscretization();
 
-    [[nodiscard]] Tree& tree();
+    [[nodiscard]] Forest& forest();
 
-    [[nodiscard]] const Tree& tree() const;
+    [[nodiscard]] const Forest& forest() const;
 
     [[nodiscard]] const Space& space() const;
 
@@ -86,10 +86,10 @@ public:
 
     [[nodiscard]] Ref<const Ansatz> ansatz(std::size_t iAnsatz) const;
 
-    /// @brief Look up a cell by its tree cell index.
+    /// @brief Look up a cell by its forest cell index.
     [[nodiscard]] Ref<const Cell> cell(Size treeCell) const;
 
-    /// @brief Look up a cell by its tree cell ID.
+    /// @brief Look up a cell by its forest cell ID.
     [[nodiscard]] Ref<const Cell> cell(VertexID treeCell) const;
 
     std::span<const std::pair<DomainData, std::vector<Scalar>>>
@@ -127,12 +127,12 @@ private:
 
     std::vector<Ansatz> _ansatzes;
 
-    /// @brief Maps a tree cell index to its position in @ref _cells.
+    /// @brief Maps a forest cell index to its position in @ref _cells.
     std::vector<Size> _cellOrdinal;
 
     Ansatz _referenceAnsatz;
 
-    std::unique_ptr<Tree> _tree;
+    std::unique_ptr<Forest> _forest;
 
     std::vector<Corners> _baseCorners;
 

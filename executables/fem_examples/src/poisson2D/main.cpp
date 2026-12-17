@@ -90,7 +90,8 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
             refinementParameters.maxDegree <=
                 std::numeric_limits<std::uint8_t>::max(),
             "polynomial-order bounds exceed the order-label representation")
-        CIE_CHECK(refinementParameters.maxDepth <= HpTree<Dimension>::maxLevels,
+        CIE_CHECK(refinementParameters.maxDepth <=
+                      HpForest<Dimension>::maxLevels,
                   "maximum refinement depth exceeds the tree's encoding limit")
     }
     Mesh mesh;
@@ -289,11 +290,11 @@ int main(Ref<const cie::io::JSONObject> rConfiguration) {
         if (!plan.hasChanges() || reachedIterationLimit)
             break;
 
-        if (!mesh.tree().applyAdaptationPlan(plan,
-                                             refinementParameters.minDepth,
-                                             refinementParameters.maxDepth,
-                                             refinementParameters.minDegree,
-                                             refinementParameters.maxDegree))
+        if (!mesh.forest().applyAdaptationPlan(plan,
+                                               refinementParameters.minDepth,
+                                               refinementParameters.maxDepth,
+                                               refinementParameters.minDegree,
+                                               refinementParameters.maxDegree))
             break;
     }
 
