@@ -6,7 +6,6 @@
 // --- FEM Includes ---
 #include "packages/numeric/inc/MeshBase.hpp"
 #include "packages/numeric/inc/KDTreeQuadraturePointFactory.hpp"
-#include "packages/io/inc/GraphML.hpp"
 #include "packages/refinement/inc/HpCellFactory.hpp"
 #include "packages/refinement/inc/HpAssembler.hpp"
 

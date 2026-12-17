@@ -18,6 +18,8 @@
 
 // --- STL Includes ---
 #include <limits>
+#include <memory>
+#include <span>
 
 namespace cie::fem {
 
@@ -99,14 +101,20 @@ private:
     }; // struct CellRef
 
 public:
-    HpForest() noexcept = default;
+    HpForest();
 
     /// @brief Construct a forest with @p baseCellCount independent roots.
     explicit HpForest(Size baseCellCount);
 
-    CIE_DEFINE_CLASS_DEFAULT_MOVES(HpForest)
+    HpForest(HpForest&&) noexcept;
 
-    CIE_DEFINE_CLASS_DEFAULT_COPIES(HpForest)
+    HpForest(const HpForest&);
+
+    HpForest& operator=(HpForest&&) noexcept;
+
+    HpForest& operator=(const HpForest&);
+
+    ~HpForest();
 
     /// @brief Append a base cell with a single level-0 root cell.
     Index addBaseCell();
@@ -226,56 +234,17 @@ public:
                                                     Size coordinate) noexcept;
 
 private:
-    [[nodiscard]] static Size interfaceIndex(Index base,
-                                             BoundaryID boundary) noexcept;
+    /// @brief Accessors for the header-defined iteration templates.
+    [[nodiscard]] std::span<const CellRef> cellRefs() const noexcept;
 
-    [[nodiscard]] const Tree& getTree(Index base) const;
+    [[nodiscard]] std::span<const Tree> trees() const noexcept;
 
-    [[nodiscard]] Tree& getTree(Index base);
-
-    [[nodiscard]] const Node& getNodeByIndex(Index base, Index node) const;
-
-    [[nodiscard]] Node& getNodeByIndex(Index base, Index node);
-
-    [[nodiscard]] const Node& getNode(CellIndex cell) const;
-
-    [[nodiscard]] Node& getNode(CellIndex cell);
-
-    [[nodiscard]] CellRef getCellRef(CellIndex cell) const;
-
-    /// @brief Dense index of a live node.
-    [[nodiscard]] CellIndex getCellIndex(Index base, Index node) const;
-
-    /// @brief Walk down from @p node along @p trace as far as possible.
-    /// @details Stops early and returns the leaf at the end of the traversable
-    ///          path if the subtree is not refined down to @p targetLevel.
-    [[nodiscard]] Index descend(Index base,
-                                Index node,
-                                unsigned nodeLevel,
-                                unsigned targetLevel,
-                                Size trace) const;
-
-    [[nodiscard]] CellIndex crossBaseNeighbor(CellIndex cell,
-                                              BoundaryID boundary,
-                                              Size trace,
-                                              unsigned level) const;
-
-    /// @brief Map a trace at @p level across a base cell face.
-    [[nodiscard]] static Size
-    mapTrace(Size trace, unsigned level, BoundaryID boundary);
+    [[nodiscard]] std::span<const DynamicArray<CellIndex>>
+    nodeToCell() const noexcept;
 
 private:
-    DynamicArray<Tree> _trees;
-
-    DynamicArray<Interface> _interfaces;
-
-    /// @brief Maps a dense cell index to its base cell and node index.
-    DynamicArray<CellRef> _cells;
-
-    /// @brief Maps node indices of each base cell to their dense cell index.
-    DynamicArray<DynamicArray<CellIndex>> _nodeToCell;
-
-    Size _liveCells = 0;
+    struct Impl;
+    std::unique_ptr<Impl> _pImpl;
 }; // class HpForest
 
 } // namespace cie::fem
