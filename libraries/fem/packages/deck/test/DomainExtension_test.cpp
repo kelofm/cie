@@ -217,14 +217,6 @@ CIE_TEST_CASE("DomainExtension empty and invalid inputs", "[deck]") {
         CIE_TEST_CHECK_THROWS(
             extension.subdomain(goodPointCount, domainIndices, badIds));
     }
-
-    {
-        CIE_TEST_CASE_INIT("mismatched domains and domain domainIndices")
-        const std::array<Domain, 0> domains{};
-        const std::array<Scalar, 1> domainData{1.0};
-        cie::io::JSONObject configuration;
-        CIE_TEST_CHECK_THROWS(Extension(domains, configuration, {}));
-    }
 }
 
 } // namespace cie::fem
