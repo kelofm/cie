@@ -6,14 +6,13 @@
 #include "packages/maths/inc/Polynomial.hpp"
 #include "packages/maths/inc/ScaleTranslateTransform.hpp"
 #include "packages/refinement/inc/HpCellFactory.hpp"
-#include "packages/refinement/inc/HpSpace.hpp"
+#include "packages/refinement/inc/HpAssembler.hpp"
 
 // --- STL Includes ---
 #include <algorithm>
 #include <array>
 #include <cstdint>
 #include <map>
-#include <memory>
 #include <optional>
 #include <span>
 #include <vector>
@@ -30,14 +29,14 @@ using Ansatz = maths::AnsatzSpace<Basis, Dim>;
 
 using Tree = HpForest<Dim, std::uint32_t>;
 
-using Space = HpSpace<Dim, std::uint32_t>;
+using Space = HpAssembler<Dim, std::uint32_t>;
 
 using Factory =
     HpCellFactory<Dim, Ansatz, maths::ScaleTranslateTransform<double, Dim>>;
 
-/// @brief Owner of the arrays backing the non-owning HpSpace.
+/// @brief Owner of the arrays backing the non-owning HpAssembler.
 class TestSpace {
-    public:
+public:
     TestSpace(Tree tree, unsigned degree)
         : _tree(std::move(tree)) {
         _tree.forEachCell(
@@ -53,7 +52,7 @@ class TestSpace {
 
     [[nodiscard]] const Space& space() const noexcept { return *_space; }
 
-    private:
+private:
     void bind() {
         const Size cellCount = _tree.cellCount();
         const Size capacity = Space::requiredStorageSize(_tree);
@@ -73,7 +72,7 @@ class TestSpace {
                        _dofOrderStorage);
     }
 
-    private:
+private:
     Tree _tree;
 
     std::vector<HpMask<Dim>> _masks;

@@ -4,7 +4,7 @@
 #include "packages/maths/inc/AnsatzSpace.hpp"
 #include "packages/refinement/inc/ComponentDofLayout.hpp"
 #include "packages/refinement/inc/HpCell.hpp"
-#include "packages/refinement/inc/HpSpace.hpp"
+#include "packages/refinement/inc/HpAssembler.hpp"
 
 // --- Utility Includes ---
 #include "packages/compile_time/packages/concepts/inc/basic_concepts.hpp"
@@ -33,7 +33,7 @@ template <unsigned Dim,
           class TData = void>
 class HpCellFactory {
     public:
-    using Space = HpSpace<Dim, TIndex>;
+    using Space = HpAssembler<Dim, TIndex>;
 
     using Ansatz = TReferenceAnsatz;
 

@@ -8,7 +8,7 @@
 #include "packages/numeric/inc/KDTreeQuadraturePointFactory.hpp"
 #include "packages/io/inc/GraphML.hpp"
 #include "packages/refinement/inc/HpCellFactory.hpp"
-#include "packages/refinement/inc/HpSpace.hpp"
+#include "packages/refinement/inc/HpAssembler.hpp"
 
 // --- Geo Includes ---
 #include "packages/partitioning/inc/StaticBVH.hpp"
@@ -32,7 +32,7 @@ public:
 
     using Forest = HpForest<Dimension>;
 
-    using Space = HpSpace<Dimension>;
+    using Space = HpAssembler<Dimension>;
 
     using Factory = HpCellFactory<Dimension,
                                   Ansatz,

@@ -13,6 +13,7 @@
 #include <array>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -44,8 +45,8 @@ template <unsigned Dim> struct HpMask {
 
 /// @brief Tensor-product location matrix of a single hp cell.
 /// @details Maps every tensor-product mode to a global DoF, or to
-///          @ref HpSpace::invalidIndex if the mode is inactive. The matrix is a
-///          view into externally managed contiguous storage.
+///          @ref HpAssembler::invalidIndex if the mode is inactive. The matrix
+///          is a view into externally managed contiguous storage.
 template <unsigned Dim> struct HpLocationMatrix {
     using Extents = std::array<Size, Dim>;
 
@@ -75,10 +76,10 @@ template <unsigned Dim> struct HpLocationMatrix {
 ///
 ///          This class only assigns DoFs; it does not evaluate basis functions.
 ///          The refinement tree is kept separate from the cells: callers build
-///          and refine the tree, then construct an @ref HpSpace from it. Every
-///          leaf of the tree becomes one finite element.
+///          and refine the tree, then construct an @ref HpAssembler from it.
+///          Every leaf of the tree becomes one finite element.
 template <unsigned Dim, concepts::Integer TIndex = std::uint32_t>
-class HpSpace {
+class HpAssembler {
     public:
     using Tree = HpForest<Dim, TIndex>;
 
@@ -98,7 +99,7 @@ class HpSpace {
         std::numeric_limits<Size>::max();
 
     public:
-    HpSpace() noexcept = default;
+    HpAssembler() noexcept = default;
 
     /// @brief Build a non-owning DoF assignment view over external arrays.
     /// @param rTree refinement tree owned by the caller.
@@ -108,16 +109,22 @@ class HpSpace {
     /// @param locationStorage contiguous backing storage for all location
     ///        entries. Both storages must be large enough for
     ///        `cellCount * requiredStorageSize(tree)` entries.
-    HpSpace(Ref<const Tree> rTree,
-            std::span<Mask> masks,
-            std::span<LocationMatrix> locations,
-            std::span<std::uint8_t> maskStorage,
-            std::span<Size> locationStorage,
-            std::span<std::uint8_t> dofOrderStorage);
+    HpAssembler(Ref<const Tree> rTree,
+                std::span<Mask> masks,
+                std::span<LocationMatrix> locations,
+                std::span<std::uint8_t> maskStorage,
+                std::span<Size> locationStorage,
+                std::span<std::uint8_t> dofOrderStorage);
 
-    CIE_DEFINE_CLASS_DEFAULT_MOVES(HpSpace)
+    HpAssembler(HpAssembler&&) noexcept;
 
-    CIE_DEFINE_CLASS_DEFAULT_COPIES(HpSpace)
+    HpAssembler(const HpAssembler&);
+
+    HpAssembler& operator=(HpAssembler&&) noexcept;
+
+    HpAssembler& operator=(const HpAssembler&);
+
+    ~HpAssembler();
 
     /// @brief Number of entries each cell's mask/location matrix may occupy.
     [[nodiscard]] static Size requiredStorageSize(Ref<const Tree> rTree);
@@ -167,30 +174,10 @@ class HpSpace {
                                              Size index) noexcept;
 
     private:
-    void buildMasks();
-
-    void propagate(std::uint8_t op, bool sameLevelOnly);
-
-    void deactivateInternalBoundaries();
-
-    void buildLocationMatrices();
-
-    private:
-    Ptr<const Tree> _pTree = nullptr;
-
-    std::span<Mask> _masks;
-
-    std::span<LocationMatrix> _locations;
-
-    std::span<std::uint8_t> _maskStorage;
-
-    std::span<Size> _locationStorage;
-
-    std::span<std::uint8_t> _dofOrderStorage;
-
-    Size _dofCount = 0;
-}; // class HpSpace
+    struct Impl;
+    std::unique_ptr<Impl> _pImpl;
+}; // class HpAssembler
 
 } // namespace cie::fem
 
-#include "packages/refinement/impl/HpSpace_impl.hpp"
+#include "packages/refinement/impl/HpAssembler_impl.hpp"

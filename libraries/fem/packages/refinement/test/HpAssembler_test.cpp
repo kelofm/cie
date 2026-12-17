@@ -3,7 +3,7 @@
 
 // --- FEM Includes ---
 #include "packages/graph/inc/Assembler.hpp"
-#include "packages/refinement/inc/HpSpace.hpp"
+#include "packages/refinement/inc/HpAssembler.hpp"
 
 // --- STL Includes ---
 #include <algorithm>
@@ -21,12 +21,12 @@ namespace {
 
 using TestTree = HpForest<2, std::uint32_t>;
 
-/// @brief Owner of the arrays backing a non-owning @ref HpSpace.
+/// @brief Owner of the arrays backing a non-owning @ref HpAssembler.
 template <unsigned Dim, class TIndex = std::uint32_t> class TestSpace {
     public:
     using Tree = HpForest<Dim, TIndex>;
 
-    using Space = HpSpace<Dim, TIndex>;
+    using Space = HpAssembler<Dim, TIndex>;
 
     TestSpace(Tree tree, unsigned degree)
         : _tree(std::make_unique<Tree>(std::move(tree))) {
@@ -287,8 +287,8 @@ template <class TSpace> void checkLocationInvariants(Ref<const TSpace> rSpace) {
 
 } // namespace
 
-CIE_TEST_CASE("HpSpace", "[refinement]") {
-    CIE_TEST_CASE_INIT("HpSpace")
+CIE_TEST_CASE("HpAssembler", "[refinement]") {
+    CIE_TEST_CASE_INIT("HpAssembler")
 
     CIE_TEST_SECTION("Single cell") {
         TestSpace<2> host(TestTree(1), 2u);
@@ -305,7 +305,7 @@ CIE_TEST_CASE("HpSpace", "[refinement]") {
         std::vector<std::uint8_t> entries;
         for (Size iFlat = 0ul; iFlat < rMask.size(); ++iFlat) {
             const auto index =
-                HpSpace<2, std::uint32_t>::decodeIndex(rMask.extents, iFlat);
+                HpAssembler<2, std::uint32_t>::decodeIndex(rMask.extents, iFlat);
             entries.push_back(rMask.get(index) ? 1u : 0u);
         } // for iFlat
         CIE_TEST_CHECK(
@@ -328,7 +328,7 @@ CIE_TEST_CASE("HpSpace", "[refinement]") {
         std::vector<Size> expected;
         for (Size iFlat = 0ul; iFlat < rMask.size(); ++iFlat) {
             const auto index =
-                HpSpace<2, std::uint32_t>::decodeIndex(rMask.extents, iFlat);
+                HpAssembler<2, std::uint32_t>::decodeIndex(rMask.extents, iFlat);
             if (rMask.get(index))
                 expected.push_back(rLocations.get(index));
         } // for iFlat
@@ -375,7 +375,7 @@ CIE_TEST_CASE("HpSpace", "[refinement]") {
         const auto coarse = host.tree().rootCell(0);
         const auto& rCoarseMask = space.mask(coarse);
         for (Size iFlat = 0ul; iFlat < rCoarseMask.size(); ++iFlat) {
-            const auto index = HpSpace<2, std::uint32_t>::decodeIndex(
+            const auto index = HpAssembler<2, std::uint32_t>::decodeIndex(
                 rCoarseMask.extents, iFlat);
             CIE_TEST_CHECK(rCoarseMask.get(index));
         } // for iFlat
@@ -386,7 +386,7 @@ CIE_TEST_CASE("HpSpace", "[refinement]") {
 
         Size parentActive = 0;
         for (Size iFlat = 0ul; iFlat < rParentMask.size(); ++iFlat) {
-            const auto index = HpSpace<2, std::uint32_t>::decodeIndex(
+            const auto index = HpAssembler<2, std::uint32_t>::decodeIndex(
                 rParentMask.extents, iFlat);
             parentActive += rParentMask.get(index) ? 1u : 0u;
         } // for iFlat
@@ -395,7 +395,7 @@ CIE_TEST_CASE("HpSpace", "[refinement]") {
         const auto coarseMap = space.getLocationMap(coarse);
         Size sharedParentDofs = 0;
         for (Size iFlat = 0ul; iFlat < rParentMask.size(); ++iFlat) {
-            const auto index = HpSpace<2, std::uint32_t>::decodeIndex(
+            const auto index = HpAssembler<2, std::uint32_t>::decodeIndex(
                 rParentMask.extents, iFlat);
             if (!rParentMask.get(index))
                 continue;
