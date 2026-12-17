@@ -25,7 +25,7 @@ CIE_TEST_CASE("DomainExtension triangle lookup", "[deck]") {
 
     using Scalar = double;
     using Domain = TesselatedDomain<Scalar, 2, 2>;
-    using Extension = DomainExtension<Scalar, 2, 2, Scalar>;
+    using Extension = DomainExtension<Scalar, 2, 2>;
 
     // Two overlapping triangulated squares:
     //  A: [0, 2] x [0, 2], diagonal from (2, 0) to (0, 2).
@@ -42,7 +42,7 @@ CIE_TEST_CASE("DomainExtension triangle lookup", "[deck]") {
     const std::array<Scalar, 2> domainData{10.0, 20.0};
 
     cie::io::JSONObject configuration;
-    Extension extension(domains, domainData, configuration, {});
+    Extension extension(domains, configuration, {});
 
     const std::array<Scalar, 14> points{
         0.5,
@@ -61,39 +61,46 @@ CIE_TEST_CASE("DomainExtension triangle lookup", "[deck]") {
         1.0, // on an edge of A, first triangle
     };
 
-    std::array<const Scalar*, 7> data;
-    std::array<std::size_t, 7> ids;
-    CIE_TEST_REQUIRE_NOTHROW(extension.subdomain(points, data, ids));
+    std::array<std::size_t, 7> domainIndices;
+    std::array<std::size_t, 7> primitiveIndices;
+    CIE_TEST_REQUIRE_NOTHROW(
+        extension.subdomain(points, domainIndices, primitiveIndices));
 
-    CIE_TEST_REQUIRE(data[0] != nullptr);
-    CIE_TEST_CHECK(*data[0] == 10.0);
-    CIE_TEST_CHECK(ids[0] == 0);
+    CIE_TEST_REQUIRE(domainIndices[0] !=
+                     std::numeric_limits<std::size_t>::max());
+    CIE_TEST_CHECK(domainData[domainIndices[0]] == 10.0);
+    CIE_TEST_CHECK(primitiveIndices[0] == 0);
 
-    CIE_TEST_REQUIRE(data[1] != nullptr);
-    CIE_TEST_CHECK(*data[1] == 20.0);
-    CIE_TEST_CHECK(ids[1] == 0);
+    CIE_TEST_REQUIRE(domainIndices[1] !=
+                     std::numeric_limits<std::size_t>::max());
+    CIE_TEST_CHECK(domainData[domainIndices[1]] == 20.0);
+    CIE_TEST_CHECK(primitiveIndices[1] == 0);
 
-    CIE_TEST_REQUIRE(data[2] != nullptr);
-    CIE_TEST_CHECK(*data[2] == 10.0);
-    CIE_TEST_CHECK(ids[2] == 0);
+    CIE_TEST_REQUIRE(domainIndices[2] !=
+                     std::numeric_limits<std::size_t>::max());
+    CIE_TEST_CHECK(domainData[domainIndices[2]] == 10.0);
+    CIE_TEST_CHECK(primitiveIndices[2] == 0);
 
-    CIE_TEST_CHECK(data[3] == nullptr);
-    CIE_TEST_CHECK(ids[3] == invalidID);
+    CIE_TEST_CHECK(domainIndices[3] == std::numeric_limits<std::size_t>::max());
+    CIE_TEST_CHECK(primitiveIndices[3] == invalidID);
 
-    CIE_TEST_REQUIRE(data[4] != nullptr);
-    CIE_TEST_CHECK(*data[4] == 10.0);
-    CIE_TEST_CHECK(ids[4] == 1);
+    CIE_TEST_REQUIRE(domainIndices[4] !=
+                     std::numeric_limits<std::size_t>::max());
+    CIE_TEST_CHECK(domainData[domainIndices[4]] == 10.0);
+    CIE_TEST_CHECK(primitiveIndices[4] == 1);
 
-    CIE_TEST_REQUIRE(data[5] != nullptr);
-    CIE_TEST_CHECK(*data[5] == 20.0);
-    CIE_TEST_CHECK(ids[5] == 1);
+    CIE_TEST_REQUIRE(domainIndices[5] !=
+                     std::numeric_limits<std::size_t>::max());
+    CIE_TEST_CHECK(domainData[domainIndices[5]] == 20.0);
+    CIE_TEST_CHECK(primitiveIndices[5] == 1);
 
-    CIE_TEST_REQUIRE(data[6] != nullptr);
-    CIE_TEST_CHECK(*data[6] == 10.0);
-    CIE_TEST_CHECK(ids[6] == 0);
+    CIE_TEST_REQUIRE(domainIndices[6] !=
+                     std::numeric_limits<std::size_t>::max());
+    CIE_TEST_CHECK(domainData[domainIndices[6]] == 10.0);
+    CIE_TEST_CHECK(primitiveIndices[6] == 0);
 
-    // Domains store their own copy of the data.
-    CIE_TEST_CHECK(data[0] != data[1]);
+    // Domains store their own copy of the domainIndices.
+    CIE_TEST_CHECK(domainIndices[0] != domainIndices[1]);
 }
 
 CIE_TEST_CASE("DomainExtension line segment lookup", "[deck]") {
@@ -101,7 +108,7 @@ CIE_TEST_CASE("DomainExtension line segment lookup", "[deck]") {
 
     using Scalar = double;
     using Domain = TesselatedDomain<Scalar, 1, 2>;
-    using Extension = DomainExtension<Scalar, 1, 2, Scalar>;
+    using Extension = DomainExtension<Scalar, 1, 2>;
 
     // Two segments forming an L shape along the positive axes.
     const std::vector<Scalar> coordinates{
@@ -120,7 +127,7 @@ CIE_TEST_CASE("DomainExtension line segment lookup", "[deck]") {
     const std::array<Scalar, 1> domainData{3.5};
 
     cie::io::JSONObject configuration;
-    Extension extension(domains, domainData, configuration, {});
+    Extension extension(domains, configuration, {});
 
     const std::array<Scalar, 14> points{
         1.0,
@@ -139,34 +146,39 @@ CIE_TEST_CASE("DomainExtension line segment lookup", "[deck]") {
         2.0, // endpoint of the vertical segment
     };
 
-    std::array<const Scalar*, 7> data;
-    std::array<std::size_t, 7> ids;
-    CIE_TEST_REQUIRE_NOTHROW(extension.subdomain(points, data, ids));
+    std::array<std::size_t, 7> domainIndices;
+    std::array<std::size_t, 7> primitiveIndices;
+    CIE_TEST_REQUIRE_NOTHROW(
+        extension.subdomain(points, domainIndices, primitiveIndices));
 
-    CIE_TEST_REQUIRE(data[0] != nullptr);
-    CIE_TEST_CHECK(*data[0] == 3.5);
-    CIE_TEST_CHECK(ids[0] == 0);
+    CIE_TEST_REQUIRE(domainIndices[0] !=
+                     std::numeric_limits<std::size_t>::max());
+    CIE_TEST_CHECK(domainData[domainIndices[0]] == 3.5);
+    CIE_TEST_CHECK(primitiveIndices[0] == 0);
 
-    CIE_TEST_REQUIRE(data[1] != nullptr);
-    CIE_TEST_CHECK(*data[1] == 3.5);
-    CIE_TEST_CHECK(ids[1] == 1);
+    CIE_TEST_REQUIRE(domainIndices[1] !=
+                     std::numeric_limits<std::size_t>::max());
+    CIE_TEST_CHECK(domainData[domainIndices[1]] == 3.5);
+    CIE_TEST_CHECK(primitiveIndices[1] == 1);
 
-    CIE_TEST_CHECK(data[2] == nullptr);
-    CIE_TEST_CHECK(ids[2] == invalidID);
+    CIE_TEST_CHECK(domainIndices[2] == std::numeric_limits<std::size_t>::max());
+    CIE_TEST_CHECK(primitiveIndices[2] == invalidID);
 
-    CIE_TEST_CHECK(data[3] == nullptr);
-    CIE_TEST_CHECK(ids[3] == invalidID);
+    CIE_TEST_CHECK(domainIndices[3] == std::numeric_limits<std::size_t>::max());
+    CIE_TEST_CHECK(primitiveIndices[3] == invalidID);
 
-    CIE_TEST_CHECK(data[4] == nullptr);
-    CIE_TEST_CHECK(ids[4] == invalidID);
+    CIE_TEST_CHECK(domainIndices[4] == std::numeric_limits<std::size_t>::max());
+    CIE_TEST_CHECK(primitiveIndices[4] == invalidID);
 
-    CIE_TEST_REQUIRE(data[5] != nullptr);
-    CIE_TEST_CHECK(*data[5] == 3.5);
-    CIE_TEST_CHECK(ids[5] == 0);
+    CIE_TEST_REQUIRE(domainIndices[5] !=
+                     std::numeric_limits<std::size_t>::max());
+    CIE_TEST_CHECK(domainData[domainIndices[5]] == 3.5);
+    CIE_TEST_CHECK(primitiveIndices[5] == 0);
 
-    CIE_TEST_REQUIRE(data[6] != nullptr);
-    CIE_TEST_CHECK(*data[6] == 3.5);
-    CIE_TEST_CHECK(ids[6] == 1);
+    CIE_TEST_REQUIRE(domainIndices[6] !=
+                     std::numeric_limits<std::size_t>::max());
+    CIE_TEST_CHECK(domainData[domainIndices[6]] == 3.5);
+    CIE_TEST_CHECK(primitiveIndices[6] == 1);
 }
 
 CIE_TEST_CASE("DomainExtension empty and invalid inputs", "[deck]") {
@@ -174,43 +186,44 @@ CIE_TEST_CASE("DomainExtension empty and invalid inputs", "[deck]") {
 
     using Scalar = double;
     using Domain = TesselatedDomain<Scalar, 2, 2>;
-    using Extension = DomainExtension<Scalar, 2, 2, Scalar>;
+    using Extension = DomainExtension<Scalar, 2, 2>;
 
     {
         CIE_TEST_CASE_INIT("empty extension")
         Extension extension;
         const std::array<Scalar, 2> points{0.0, 0.0};
-        const Scalar sentinel = 42.0;
-        std::array<const Scalar*, 1> data{&sentinel};
-        std::array<std::size_t, 1> ids{0};
+        std::array<std::size_t, 1> domainIndices{42ul};
+        std::array<std::size_t, 1> primitiveIndices{0};
 
-        CIE_TEST_REQUIRE_NOTHROW(extension.subdomain(points, data, ids));
-        CIE_TEST_CHECK(data[0] == nullptr);
-        CIE_TEST_CHECK(ids[0] == invalidID);
+        CIE_TEST_REQUIRE_NOTHROW(
+            extension.subdomain(points, domainIndices, primitiveIndices));
+        CIE_TEST_CHECK(domainIndices[0] ==
+                       std::numeric_limits<std::size_t>::max());
+        CIE_TEST_CHECK(primitiveIndices[0] == invalidID);
     }
 
     {
         CIE_TEST_CASE_INIT("invalid subdomain arguments")
         Extension extension;
-        std::array<const Scalar*, 2> data{};
-        std::array<std::size_t, 2> ids{};
+        std::array<std::size_t, 2> domainIndices{};
+        std::array<std::size_t, 2> primitiveIndices{};
 
         const std::array<Scalar, 3> badPointCount{0.0, 0.0, 0.0};
-        CIE_TEST_CHECK_THROWS(extension.subdomain(badPointCount, data, ids));
+        CIE_TEST_CHECK_THROWS(extension.subdomain(
+            badPointCount, domainIndices, primitiveIndices));
 
         const std::array<Scalar, 4> goodPointCount{0.0, 0.0, 0.0, 0.0};
         std::array<std::size_t, 1> badIds{};
         CIE_TEST_CHECK_THROWS(
-            extension.subdomain(goodPointCount, data, badIds));
+            extension.subdomain(goodPointCount, domainIndices, badIds));
     }
 
     {
-        CIE_TEST_CASE_INIT("mismatched domains and domain data")
+        CIE_TEST_CASE_INIT("mismatched domains and domain domainIndices")
         const std::array<Domain, 0> domains{};
         const std::array<Scalar, 1> domainData{1.0};
         cie::io::JSONObject configuration;
-        CIE_TEST_CHECK_THROWS(
-            Extension(domains, domainData, configuration, {}));
+        CIE_TEST_CHECK_THROWS(Extension(domains, configuration, {}));
     }
 }
 

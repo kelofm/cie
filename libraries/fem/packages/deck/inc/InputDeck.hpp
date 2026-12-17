@@ -19,16 +19,22 @@
 namespace cie::fem {
 
 template <concepts::Numeric TScalar,
-          unsigned ParametricDimension,
-          unsigned PhysicalDimension>
+          unsigned ParametricDim,
+          unsigned PhysicalDim>
 class TesselatedDomain {
 public:
+    using Scalar = TScalar;
+
+    inline static constexpr unsigned ParametricDimension = ParametricDim;
+
+    inline static constexpr unsigned PhysicalDimension = PhysicalDim;
+
     TesselatedDomain();
 
     /// @brief Construct a tesselation from explicit vertex coordinates.
     /// @param[in] name Domain name.
     /// @param[in] coordinates Vertex coordinates in vertex-major order,
-    ///            with each vertex storing @p PhysicalDimension components.
+    ///            with each vertex storing @p PhysicalDim components.
     TesselatedDomain(std::string name, std::span<const TScalar> coordinates);
 
     TesselatedDomain(TesselatedDomain&&) noexcept;
@@ -37,7 +43,7 @@ public:
 
     TesselatedDomain& operator=(TesselatedDomain&&) noexcept;
 
-    [[nodiscard]] std::optional<geo::stack::Box<PhysicalDimension, TScalar>>
+    [[nodiscard]] std::optional<geo::stack::Box<PhysicalDim, TScalar>>
     bounds(OptionalRef<mp::ThreadPoolBase> rMaybeThreads = {}) const;
 
     [[nodiscard]] std::string_view name() const noexcept;
@@ -87,10 +93,9 @@ public:
     [[nodiscard]] virtual std::vector<std::string> domainNames() const;
 
     /// @brief Fetch the set of discretizations of a parametric dimension.
-    template <unsigned ParametricDimension>
-        requires(ParametricDimension <= Dim)
-    [[nodiscard]] std::span<
-        const TesselatedDomain<TScalar, ParametricDimension, Dim>>
+    template <unsigned ParametricDim>
+        requires(ParametricDim <= Dim)
+    [[nodiscard]] std::span<const TesselatedDomain<TScalar, ParametricDim, Dim>>
     tesselatedDomains() const noexcept;
 
     /// @brief Compute the bounding box including all stored discretizations.

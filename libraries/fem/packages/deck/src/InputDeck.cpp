@@ -394,12 +394,12 @@ template <class TScalar, unsigned Dim> struct InputDeck<TScalar, Dim>::Impl {
     ///          ranging from @p 1 to @p Dimension.
     template <template <class, unsigned, unsigned> class T, std::size_t... Is>
     static auto makeMemberTuple(std::index_sequence<Is...>)
-        -> std::tuple<std::vector<T<TScalar, Is + 1, Dimension>>...> {
+        -> std::tuple<std::vector<T<TScalar, Is, Dimension>>...> {
         return {};
     }
 
     using TesselatedDomainSets = decltype(makeMemberTuple<TesselatedDomain>(
-        std::make_index_sequence<Dimension>()));
+        std::make_index_sequence<Dimension + 1>()));
     TesselatedDomainSets tesselatedDomainSets;
 
     struct DefaultDomain {
@@ -495,7 +495,7 @@ template <unsigned ParametricDimension>
     requires(ParametricDimension <= Dim)
 std::span<const TesselatedDomain<TScalar, ParametricDimension, Dim>>
 InputDeck<TScalar, Dim>::tesselatedDomains() const noexcept {
-    return std::get<ParametricDimension - 1>(_pImpl->tesselatedDomainSets);
+    return std::get<ParametricDimension>(_pImpl->tesselatedDomainSets);
 }
 
 template <class TScalar, unsigned Dim>
@@ -561,6 +561,7 @@ cie::io::JSONObject InputDeck<TScalar, Dim>::makeSchema() const {
 }
 
 #define CIE_INSTANTIATE_TESSELATED_DOMAIN(TScalar)                             \
+    template class TesselatedDomain<TScalar, 0, 2>;                            \
     template class TesselatedDomain<TScalar, 1, 2>;                            \
     template class TesselatedDomain<TScalar, 2, 2>;
 
@@ -570,6 +571,8 @@ CIE_INSTANTIATE_TESSELATED_DOMAIN(double)
 
 #define CIE_INSTANTIATE_INPUT_DECK_2(TScalar, Dim)                             \
     template class InputDeck<TScalar, Dim>;                                    \
+    template std::span<const TesselatedDomain<TScalar, 0, Dim>>                \
+    InputDeck<TScalar, Dim>::tesselatedDomains<0>() const noexcept;            \
     template std::span<const TesselatedDomain<TScalar, 1, Dim>>                \
     InputDeck<TScalar, Dim>::tesselatedDomains<1>() const noexcept;            \
     template std::span<const TesselatedDomain<TScalar, 2, Dim>>                \

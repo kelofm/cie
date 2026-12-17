@@ -13,17 +13,13 @@
 #include <array>
 #include <format>
 #include <limits>
-#include <ranges>
 #include <string>
 #include <vector>
 
 namespace cie::fem {
 
-template <class TScalar,
-          unsigned ParametricDim,
-          unsigned PhysicalDim,
-          class TDomainData>
-struct DomainExtension<TScalar, ParametricDim, PhysicalDim, TDomainData>::Impl {
+template <class TScalar, unsigned ParametricDim, unsigned PhysicalDim>
+struct DomainExtension<TScalar, ParametricDim, PhysicalDim>::Impl {
     using BVH = geo::StaticBVH<TScalar, PhysicalDim>;
 
     struct Primitive {
@@ -36,30 +32,22 @@ struct DomainExtension<TScalar, ParametricDim, PhysicalDim, TDomainData>::Impl {
     struct DomainBundle {
         std::vector<Primitive> primitives;
         std::vector<typename BVH::Bounds> primitiveBounds;
-        TDomainData data;
         BVH bvh;
     }; // struct DomainBundle
 
     std::vector<DomainBundle> domains;
 }; // struct DomainExtension::Impl
 
-template <class TS, unsigned ParametricDim, unsigned PhysicalDim, class TDD>
-DomainExtension<TS, ParametricDim, PhysicalDim, TDD>::DomainExtension()
+template <class TS, unsigned ParametricDim, unsigned PhysicalDim>
+DomainExtension<TS, ParametricDim, PhysicalDim>::DomainExtension()
     : _pImpl(new Impl) {}
 
-template <class TS, unsigned ParametricDim, unsigned PhysicalDim, class TDD>
-DomainExtension<TS, ParametricDim, PhysicalDim, TDD>::DomainExtension(
+template <class TS, unsigned ParametricDim, unsigned PhysicalDim>
+DomainExtension<TS, ParametricDim, PhysicalDim>::DomainExtension(
     std::span<const Domain> domains,
-    std::span<const TDD> domainData,
     Ref<cie::io::JSONObject> rConfiguration,
     [[maybe_unused]] OptionalRef<mp::ThreadPoolBase> rMaybeThreadPool)
     : _pImpl(new Impl) {
-    // Sanity checks.
-    CIE_CHECK(domains.size() == domainData.size(),
-              std::format("got {} domains but {} domain data",
-                          domains.size(),
-                          domainData.size()))
-
     // Configuration check.
     CIE_BEGIN_EXCEPTION_TRACING
         cie::io::JSONSchema schema(this->makeSchema());
@@ -74,9 +62,6 @@ DomainExtension<TS, ParametricDim, PhysicalDim, TDD>::DomainExtension(
             Ref<const Domain> rDomain = domains[iDomain];
             Ref<typename Impl::DomainBundle> rDomainBundle =
                 _pImpl->domains[iDomain];
-
-            // Store the data associated with the domain.
-            rDomainBundle.data = domainData[iDomain];
 
             // Allocate memory for primitives.
             const std::size_t primitiveCount = rDomain.geometryCount();
@@ -124,50 +109,59 @@ DomainExtension<TS, ParametricDim, PhysicalDim, TDD>::DomainExtension(
     CIE_END_EXCEPTION_TRACING
 }
 
-template <class TS, unsigned ParametricDim, unsigned PhysicalDim, class TDD>
-DomainExtension<TS, ParametricDim, PhysicalDim, TDD>::DomainExtension(
+template <class TS, unsigned ParametricDim, unsigned PhysicalDim>
+DomainExtension<TS, ParametricDim, PhysicalDim>::DomainExtension(
     DomainExtension&&) noexcept = default;
 
-template <class TS, unsigned ParametricDim, unsigned PhysicalDim, class TDD>
-DomainExtension<TS, ParametricDim, PhysicalDim, TDD>::~DomainExtension() =
-    default;
+template <class TS, unsigned ParametricDim, unsigned PhysicalDim>
+DomainExtension<TS, ParametricDim, PhysicalDim>::~DomainExtension() = default;
 
-template <class TS, unsigned ParametricDim, unsigned PhysicalDim, class TDD>
-DomainExtension<TS, ParametricDim, PhysicalDim, TDD>&
-DomainExtension<TS, ParametricDim, PhysicalDim, TDD>::operator=(
+template <class TS, unsigned ParametricDim, unsigned PhysicalDim>
+DomainExtension<TS, ParametricDim, PhysicalDim>&
+DomainExtension<TS, ParametricDim, PhysicalDim>::operator=(
     DomainExtension&&) noexcept = default;
 
-template <class TS, unsigned ParametricDim, unsigned PhysicalDim, class TDD>
-void DomainExtension<TS, ParametricDim, PhysicalDim, TDD>::subdomain(
+template <class TS, unsigned ParametricDim, unsigned PhysicalDim>
+void DomainExtension<TS, ParametricDim, PhysicalDim>::subdomain(
     std::span<const TS> vertices,
-    std::span<Ptr<const TDD>> subdomains,
-    std::span<std::size_t> ids) const {
+    std::span<std::size_t> domainIndices,
+    std::span<std::size_t> primitiveIndices) const {
     // Sanity checks.
-    CIE_CHECK(PhysicalDim * subdomains.size() == vertices.size(),
+    CIE_CHECK(PhysicalDim * domainIndices.size() == vertices.size(),
               std::format("provided {} subdomain slots but {} coordinate slots "
                           "for {}D points",
-                          subdomains.size(),
+                          domainIndices.size(),
                           vertices.size(),
                           PhysicalDim))
 
-    CIE_CHECK(subdomains.size() == ids.size(),
+    CIE_CHECK(domainIndices.size() == primitiveIndices.size(),
               std::format("provided {} subdomain slots but {} ID slots",
-                          subdomains.size(),
-                          ids.size()))
+                          domainIndices.size(),
+                          primitiveIndices.size()))
 
     // Init.
-    std::ranges::fill(subdomains, nullptr);
-    std::ranges::fill(ids, std::numeric_limits<std::size_t>::max());
+    std::ranges::fill(domainIndices, std::numeric_limits<std::size_t>::max());
+    std::ranges::fill(primitiveIndices,
+                      std::numeric_limits<std::size_t>::max());
 
     // Find points and fill output arrays.
     CIE_BEGIN_EXCEPTION_TRACING
+        // Initialize vertex priorities.
         std::vector<std::size_t> selectedPriority(
-            subdomains.size(), std::numeric_limits<std::size_t>::max());
+            domainIndices.size(), std::numeric_limits<std::size_t>::max());
 
-        for (const auto& rDomainBundle : _pImpl->domains) {
+        for (std::size_t iDomain = 0ul; iDomain < _pImpl->domains.size();
+             ++iDomain) {
+            Ref<const typename Impl::DomainBundle> rDomainBundle =
+                _pImpl->domains[iDomain];
             const auto visitor =
-                [&rDomainBundle, &selectedPriority, vertices, subdomains, ids](
-                    std::size_t iVertex, std::size_t iPrimitive) -> bool {
+                [&rDomainBundle,
+                 &selectedPriority,
+                 iDomain,
+                 vertices,
+                 domainIndices,
+                 primitiveIndices](std::size_t iVertex,
+                                   std::size_t iPrimitive) -> bool {
                 Ref<const typename Impl::Primitive> rPrimitive =
                     rDomainBundle.primitives[iPrimitive];
 
@@ -187,8 +181,8 @@ void DomainExtension<TS, ParametricDim, PhysicalDim, TDD>::subdomain(
 
                 // Found a hit => set the output.
                 selectedPriority[iVertex] = rPrimitive.priority;
-                subdomains[iVertex] = &rDomainBundle.data;
-                ids[iVertex] = iPrimitive;
+                domainIndices[iVertex] = iDomain;
+                primitiveIndices[iVertex] = iPrimitive;
 
                 // Stop the search if the found primitive has the highest priority.
                 return rPrimitive.priority != 0ul;
@@ -200,9 +194,9 @@ void DomainExtension<TS, ParametricDim, PhysicalDim, TDD>::subdomain(
 
             // I explicitly assume no overlapping domains here.
             /// @todo Add support for overlapping domains.
-            const bool allFound = std::ranges::none_of(
-                subdomains, [](Ptr<const TDD> pSubdomain) -> bool {
-                    return pSubdomain == nullptr;
+            const bool allFound =
+                std::ranges::none_of(domainIndices, [](std::size_t i) -> bool {
+                    return i != std::numeric_limits<std::size_t>::max();
                 });
             if (allFound)
                 break;
@@ -210,29 +204,69 @@ void DomainExtension<TS, ParametricDim, PhysicalDim, TDD>::subdomain(
     CIE_END_EXCEPTION_TRACING
 }
 
-template <class TS, unsigned ParametricDim, unsigned PhysicalDim, class TDD>
+template <class TS, unsigned ParametricDim, unsigned PhysicalDim>
 cie::io::JSONObject
-DomainExtension<TS, ParametricDim, PhysicalDim, TDD>::makeSchema() const {
+DomainExtension<TS, ParametricDim, PhysicalDim>::makeSchema() const {
     return cie::io::JSONObject(std::string{"{}"});
 }
 
-#define CIE_INSTANTIATE_DOMAIN_EXTENSION_WITH_DATA(                            \
-    TScalar, ParametricDim, PhysicalDim, TDomainData)                          \
-    template class DomainExtension<TScalar,                                    \
-                                   ParametricDim,                              \
-                                   PhysicalDim,                                \
-                                   TDomainData>;
+template <class TS, unsigned PhysicalDim>
+void DomainExtensionUtility<TS, PhysicalDim>::fill(
+    Ref<Container> rContainer,
+    Ref<const InputDeck<TS, PhysicalDim>> rDeck,
+    Ref<cie::io::JSONObject> rConfiguration,
+    OptionalRef<mp::ThreadPoolBase> rMaybeThreads) {
+    const auto job =
+        [&rDeck, &rConfiguration, &rMaybeThreads](auto& rExtension) -> void {
+        CIE_BEGIN_EXCEPTION_TRACING
+            cie::io::JSONSchema schema(DomainExtensionUtility::makeSchema());
+            schema.validateAndFillDefaults(rConfiguration);
+        CIE_END_EXCEPTION_TRACING
+        CIE_BEGIN_EXCEPTION_TRACING
+            using Extension = std::remove_cvref_t<decltype(rExtension)>;
+            constexpr unsigned parametricDimension =
+                Extension::Domain::ParametricDimension;
+            const auto& rDomains =
+                rDeck.template tesselatedDomains<parametricDimension>();
+            cie::io::JSONObject subconfiguration =
+                rConfiguration[std::format("{}D", parametricDimension)];
+            rExtension = Extension(rDomains, subconfiguration, rMaybeThreads);
+        CIE_END_EXCEPTION_TRACING
+    }; // job
+
+    std::apply([&job](auto&... rPack) -> void { (job(rPack), ...); },
+               rContainer);
+}
+
+template <class TS, unsigned PhysicalDim>
+cie::io::JSONObject DomainExtensionUtility<TS, PhysicalDim>::makeSchema() {
+    CIE_BEGIN_EXCEPTION_TRACING
+        cie::io::JSONObject schema;
+        Container extensionContainer;
+        const auto job = [&schema](const auto& rExtension) -> void {
+            constexpr unsigned parametricDimension = std::remove_cvref_t<
+                decltype(rExtension)>::Domain::ParametricDimension;
+            cie::io::JSONObject subschema = rExtension.makeSchema();
+            schema.add(std::format("{}D", parametricDimension), subschema);
+        }; // job
+
+        std::apply([&job](const auto&... rPack) { (job(rPack), ...); },
+                   extensionContainer);
+
+        return schema;
+    CIE_END_EXCEPTION_TRACING
+}
 
 #define CIE_INSTANTIATE_DOMAIN_EXTENSION(TScalar, ParametricDim, PhysicalDim)  \
-    CIE_INSTANTIATE_DOMAIN_EXTENSION_WITH_DATA(                                \
-        TScalar, ParametricDim, PhysicalDim, float)                            \
-    CIE_INSTANTIATE_DOMAIN_EXTENSION_WITH_DATA(                                \
-        TScalar, ParametricDim, PhysicalDim, double)
+    template class DomainExtension<TScalar, ParametricDim, PhysicalDim>;
 
 #define CIE_INSTANTIATE_DOMAIN_EXTENSION_PARTIAL(TScalar)                      \
     CIE_INSTANTIATE_DOMAIN_EXTENSION(TScalar, 0, 2)                            \
     CIE_INSTANTIATE_DOMAIN_EXTENSION(TScalar, 1, 2)                            \
-    CIE_INSTANTIATE_DOMAIN_EXTENSION(TScalar, 2, 2)
+    CIE_INSTANTIATE_DOMAIN_EXTENSION(TScalar, 2, 2)                            \
+    template class DomainExtensionUtility<TScalar, 0>;                         \
+    template class DomainExtensionUtility<TScalar, 1>;                         \
+    template class DomainExtensionUtility<TScalar, 2>;
 
 CIE_INSTANTIATE_DOMAIN_EXTENSION_PARTIAL(float)
 CIE_INSTANTIATE_DOMAIN_EXTENSION_PARTIAL(double)
