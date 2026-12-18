@@ -75,7 +75,7 @@
         "write-unconstrained-lhs": null,
         "solver": {
             "type": "penalty",
-            "penalty-factor": 1e5,
+            "penalty-factor": 1e2,
             "max-iterations": 1e2,
             "absolute-residual": 1e-7,
             "relative-residual": 1e-5,

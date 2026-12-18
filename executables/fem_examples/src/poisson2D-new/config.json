@@ -1,0 +1,9 @@
+{
+    "domains" : {
+        "2D" : [{
+            "type" : "tesselated",
+            "file" : "input.vtkhdf",
+            "group" : "/VTKHDF/domain"
+        }]
+    }
+}
