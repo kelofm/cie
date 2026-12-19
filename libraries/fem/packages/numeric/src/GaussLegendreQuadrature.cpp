@@ -17,11 +17,13 @@
 
 #if __STDCPP_MATH_SPEC_FUNCS__ < 201003L // I hate clang
 
-#ifndef __clang__
-static_assert(false, "terribleLegendre is supposed to replace std::legendre exclusively on clang");
-#endif
+    #ifndef __clang__
+static_assert(false,
+              "terribleLegendre is supposed to replace std::legendre "
+              "exclusively on clang");
+    #endif
 
-#include "tsl/robin_map.h"
+    #include "tsl/robin_map.h"
 
 /** @brief Naive recursive evaluation of a Legendre polynomial.
  *  @details This function directly uses Legendre polynomials'
@@ -44,8 +46,7 @@ static_assert(false, "terribleLegendre is supposed to replace std::legendre excl
  */
 long double terribleLegendre(std::size_t order,
                              long double x,
-                             tsl::robin_map<std::size_t,long double>& rCache)
-{
+                             tsl::robin_map<std::size_t, long double>& rCache) {
     if (order == 0) {
         return 1.0;
     } else if (order == 1) {
@@ -55,8 +56,9 @@ long double terribleLegendre(std::size_t order,
         if (it == rCache.end()) {
             const long double prev = terribleLegendre(order - 1, x, rCache);
             const long double prevPrev = terribleLegendre(order - 2, x, rCache);
-            const long double current = (2 * (order - 1) + 1) / (long double)order * x * prev
-                                      - (order - 1) / (long double)order * prevPrev;
+            const long double current =
+                (2 * (order - 1) + 1) / (long double)order * x * prev -
+                (order - 1) / (long double)order * prevPrev;
             rCache.emplace(order, current);
             return current;
         } else {
@@ -66,103 +68,110 @@ long double terribleLegendre(std::size_t order,
 }
 
 namespace std {
-double legendre(size_t order, double x)
-{
-    tsl::robin_map<std::size_t,long double> cache;
+double legendre(size_t order, double x) {
+    tsl::robin_map<std::size_t, long double> cache;
     return terribleLegendre(order, x, cache);
 }
 } // namespace std
 
 #endif
 
-
 namespace cie::fem {
 
-
-template <class T>
-struct GaussLegendreInitializer {
+template <class T> struct GaussLegendreInitializer {
     static std::pair<typename GaussLegendreQuadrature<T>::NodeContainer,
                      typename GaussLegendreQuadrature<T>::WeightContainer>
     getNodesAndWeights(Size integrationOrder,
                        utils::Comparison<T> comparison,
-                       Size maxIterations)
-    {
+                       Size maxIterations) {
         CIE_BEGIN_EXCEPTION_TRACING
 
-        CIE_CHECK(0 < integrationOrder, "the integration order must be positive")
-        CIE_CHECK(0 < maxIterations, "the maximum number of Newton iterations must be at least 1")
+            CIE_CHECK(0 < integrationOrder,
+                      "the integration order must be positive")
+            CIE_CHECK(
+                0 < maxIterations,
+                "the maximum number of Newton iterations must be at least 1")
 
-        std::pair<typename GaussLegendreQuadrature<T>::NodeContainer, typename GaussLegendreQuadrature<T>::WeightContainer> nodesAndWeights;
-        auto& r_nodes   = nodesAndWeights.first;
-        auto& r_weights = nodesAndWeights.second;
+            std::pair<typename GaussLegendreQuadrature<T>::NodeContainer,
+                      typename GaussLegendreQuadrature<T>::WeightContainer>
+                nodesAndWeights;
+            auto& r_nodes = nodesAndWeights.first;
+            auto& r_weights = nodesAndWeights.second;
 
-        r_nodes.resize(integrationOrder);
-        r_weights.resize(integrationOrder);
+            r_nodes.resize(integrationOrder);
+            r_weights.resize(integrationOrder);
 
-        T legendreValue      = std::numeric_limits<T>::max();
-        T legendreDerivative = std::numeric_limits<T>::max();
+            T legendreValue = std::numeric_limits<T>::max();
+            T legendreDerivative = std::numeric_limits<T>::max();
 
-        // Handle symmetry
-        Size i_pivot;
-        if (integrationOrder % 2 == 1 && 1 < integrationOrder) {
-            i_pivot = integrationOrder / 2 + 1;
-            r_nodes[i_pivot] = 0;
+            // Handle symmetry
+            Size i_pivot;
+            if (integrationOrder % 2 == 1 && 1 < integrationOrder) {
+                i_pivot = integrationOrder / 2 + 1;
+                r_nodes[i_pivot] = 0;
 
-            T weight = integrationOrder * std::legendre(integrationOrder-1, T(0));
-            weight = 2 / weight / weight;
-            r_weights[i_pivot] = weight;
+                T weight = integrationOrder *
+                           std::legendre(integrationOrder - 1, T(0));
+                weight = 2 / weight / weight;
+                r_weights[i_pivot] = weight;
 
-            --i_pivot;
-        } else {
-            i_pivot = integrationOrder / 2;
-        }
-
-        // Compute nodes and weights
-        const Size integrationOrderM1 = integrationOrder - 1;
-
-        for (Size index=0; index<=i_pivot; ++index) {
-            bool converged = false;
-            T node        = approximateLegendreRoot(integrationOrder, index);
-            T oneMinusNode2 = 1 - node*node;
-
-            // Newton iteration
-            for (Size iteration=0; iteration<maxIterations; ++iteration) {
-                // Update helpers
-                legendreValue = std::legendre(integrationOrder, node);
-
-                legendreDerivative = integrationOrder * (-node*legendreValue + std::legendre(integrationOrderM1, node));
-                legendreDerivative /= oneMinusNode2;
-
-                // Update
-                const T previousNode = node;
-                node          -= legendreValue / legendreDerivative;
-                oneMinusNode2 = 1 - node*node;
-
-                // Check convergence on the node update (position error) instead of
-                // the residual, whose floor is on the order of the machine epsilon
-                // times the derivative at the node and can therefore exceed the
-                // requested tolerance.
-                if (comparison.equal(previousNode, node)) {
-                    converged = true;
-                    break;
-                }
+                --i_pivot;
+            } else {
+                i_pivot = integrationOrder / 2;
             }
 
-            CIE_CHECK(converged,
-                      "Calculation of Gauss-Legendre nodes failed to converge within "
-                      << maxIterations << " iterations for node " << index
-                      << "/" << integrationOrder
-                      << " (" << legendreValue << " residual).\n")
+            // Compute nodes and weights
+            const Size integrationOrderM1 = integrationOrder - 1;
 
-            T weight = 2 / legendreDerivative / legendreDerivative / oneMinusNode2;
-            Size symmetricIndex       = integrationOrder - index - 1;
-            r_nodes[index]            = node;
-            r_weights[index]          = weight;
-            r_nodes[symmetricIndex]   = -node;
-            r_weights[symmetricIndex] = weight;
-        }
+            for (Size index = 0; index <= i_pivot; ++index) {
+                bool converged = false;
+                T node = approximateLegendreRoot(integrationOrder, index);
+                T oneMinusNode2 = 1 - node * node;
 
-        return nodesAndWeights;
+                // Newton iteration
+                for (Size iteration = 0; iteration < maxIterations;
+                     ++iteration) {
+                    // Update helpers
+                    legendreValue = std::legendre(integrationOrder, node);
+
+                    legendreDerivative =
+                        integrationOrder *
+                        (-node * legendreValue +
+                         std::legendre(integrationOrderM1, node));
+                    legendreDerivative /= oneMinusNode2;
+
+                    // Update
+                    const T previousNode = node;
+                    node -= legendreValue / legendreDerivative;
+                    oneMinusNode2 = 1 - node * node;
+
+                    // Check convergence on the node update (position error) instead of
+                    // the residual, whose floor is on the order of the machine epsilon
+                    // times the derivative at the node and can therefore exceed the
+                    // requested tolerance.
+                    if (comparison.equal(previousNode, node)) {
+                        converged = true;
+                        break;
+                    }
+                }
+
+                CIE_CHECK(converged,
+                          "Calculation of Gauss-Legendre nodes failed to "
+                          "converge within "
+                              << maxIterations << " iterations for node "
+                              << index << "/" << integrationOrder << " ("
+                              << legendreValue << " residual).\n")
+
+                T weight =
+                    2 / legendreDerivative / legendreDerivative / oneMinusNode2;
+                Size symmetricIndex = integrationOrder - index - 1;
+                r_nodes[index] = node;
+                r_weights[index] = weight;
+                r_nodes[symmetricIndex] = -node;
+                r_weights[symmetricIndex] = weight;
+            }
+
+            return nodesAndWeights;
 
         CIE_END_EXCEPTION_TRACING
     }
@@ -171,27 +180,22 @@ struct GaussLegendreInitializer {
         index = order - index;
         const T eighth = T(1) / T(8);
 
-        T output = T(1) - (eighth - eighth/order)/(order*order);
-        output *= std::cos(std::numbers::pi * T(4*index-1)/T(4*order + 2));
+        T output = T(1) - (eighth - eighth / order) / (order * order);
+        output *=
+            std::cos(std::numbers::pi * T(4 * index - 1) / T(4 * order + 2));
 
         return output;
     }
 };
 
-
 template <concepts::Numeric NT>
-GaussLegendreQuadrature<NT>::GaussLegendreQuadrature(Size integrationOrder,
-                                                     utils::Comparison<NT> comparison,
-                                                     Size maxNewtonIterations)
+GaussLegendreQuadrature<NT>::GaussLegendreQuadrature(
+    Size integrationOrder,
+    utils::Comparison<NT> comparison,
+    Size maxNewtonIterations)
     : QuadratureBase<NT>(GaussLegendreInitializer<NT>::getNodesAndWeights(
-        integrationOrder,
-        comparison,
-        maxNewtonIterations))
-{
-}
-
+          integrationOrder, comparison, maxNewtonIterations)) {}
 
 CIE_FEM_INSTANTIATE_NUMERIC_TEMPLATE(GaussLegendreQuadrature);
-
 
 } // namespace cie::fem

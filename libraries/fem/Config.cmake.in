@@ -1,7 +1,7 @@
 @PACKAGE_INIT@
 include(CMakeFindDependencyMacro)
 find_dependency(geo CONFIG)
-find_dependency(LibXml2 CONFIG)
+find_dependency(LibXml2)
 if(@CIE_ENABLE_HDF5@)
     find_dependency(HDF5 COMPONENTS C CXX)
 endif()

@@ -264,8 +264,6 @@ cie::io::JSONObject DomainExtensionUtility<TS, PhysicalDim>::makeSchema() {
     CIE_INSTANTIATE_DOMAIN_EXTENSION(TScalar, 0, 2)                            \
     CIE_INSTANTIATE_DOMAIN_EXTENSION(TScalar, 1, 2)                            \
     CIE_INSTANTIATE_DOMAIN_EXTENSION(TScalar, 2, 2)                            \
-    template class DomainExtensionUtility<TScalar, 0>;                         \
-    template class DomainExtensionUtility<TScalar, 1>;                         \
     template class DomainExtensionUtility<TScalar, 2>;
 
 CIE_INSTANTIATE_DOMAIN_EXTENSION_PARTIAL(float)
